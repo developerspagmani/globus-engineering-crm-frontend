@@ -9,12 +9,13 @@ import Breadcrumb from '@/components/Breadcrumb';
 import ModuleGuard from '@/components/ModuleGuard';
 import Loader from '@/components/Loader';
 import ConfirmationModal from '@/components/ConfirmationModal';
+import StatusModal from '@/components/StatusModal';
 import { checkActionPermission } from '@/config/permissions';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import PaginationComponent from '@/components/shared/Pagination';
 import SortableHeader from '@/components/shared/SortableHeader';
-
+import SearchableSelect from '@/components/shared/SearchableSelect';
 
 import ExportExcel from '@/components/shared/ExportExcel';
 
@@ -34,6 +35,17 @@ export default function PriceFixingPage() {
     price: ''
   });
   const [deleteModal, setDeleteModal] = useState<{ isOpen: boolean; id: string | null }>({ isOpen: false, id: null });
+  const [statusModal, setStatusModal] = useState<{
+    isOpen: boolean;
+    type: 'success' | 'error' | 'warning' | 'info';
+    title: string;
+    message: string;
+  }>({
+    isOpen: false,
+    type: 'info',
+    title: '',
+    message: ''
+  });
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -42,8 +54,8 @@ export default function PriceFixingPage() {
 
   useEffect(() => {
     if (company?.id) {
-      (dispatch as any)(fetchPriceFixings({ 
-        company_id: company.id, 
+      (dispatch as any)(fetchPriceFixings({
+        company_id: company.id,
         limit: 1000,
         sortBy: sorting.priceFixingSortBy,
         sortOrder: sorting.priceFixingSortOrder
@@ -66,12 +78,47 @@ export default function PriceFixingPage() {
     if (company?.id) {
       try {
         setIsSubmitting(true);
-        const customer = customers.find(c => String(c.id) === formData.customerId);
-        const item = items.find(i => String(i.id) === formData.itemId);
-        const process = processes.find(p => String(p.id) === formData.processId);
+        const customer = customers.find(c => String(c.id) === String(formData.customerId));
+        const item = items.find(i => String(i.id) === String(formData.itemId));
+        const process = processes.find(p => String(p.id) === String(formData.processId));
+
+        if (!customer) {
+          setStatusModal({
+            isOpen: true,
+            type: 'error',
+            title: 'Customer Required',
+            message: 'Please select a Customer.'
+          });
+          setIsSubmitting(false);
+          return;
+        }
+
+        if (!item) {
+          setStatusModal({
+            isOpen: true,
+            type: 'error',
+            title: 'Item Required',
+            message: 'Please select an Item.'
+          });
+          setIsSubmitting(false);
+          return;
+        }
+
+        const priceNum = parseFloat(String(formData.price || ''));
+        if (!formData.price || isNaN(priceNum) || priceNum <= 0) {
+          setStatusModal({
+            isOpen: true,
+            type: 'error',
+            title: 'Enter Price Amount',
+            message: 'Please enter the price amount for this price fixing rule.'
+          });
+          setIsSubmitting(false);
+          return;
+        }
 
         const payload = {
           ...formData,
+          price: priceNum,
           customerName: customer?.name || '',
           itemName: item?.itemName || '',
           processName: process?.processName || '',
@@ -86,13 +133,29 @@ export default function PriceFixingPage() {
         }
         setFormData({ customerId: '', itemId: '', processId: '', price: '' });
         setView('list');
-      } catch (err) {
-        // Handle error
+        setStatusModal({
+          isOpen: true,
+          type: 'success',
+          title: 'Success!',
+          message: editingId ? 'Price rule updated successfully.' : 'Price rule saved successfully.'
+        });
+      } catch (err: any) {
+        setStatusModal({
+          isOpen: true,
+          type: 'error',
+          title: 'Error Saving Price Rule',
+          message: err?.response?.data?.message || err?.message || 'Failed to save price rule.'
+        });
       } finally {
         setIsSubmitting(false);
       }
     } else {
-      alert("Please select a company from the top navigation first.");
+      setStatusModal({
+        isOpen: true,
+        type: 'warning',
+        title: 'Company Required',
+        message: 'Please select a company from the top navigation first.'
+      });
     }
   };
 
@@ -128,10 +191,16 @@ export default function PriceFixingPage() {
     }
   };
 
-  const filteredPriceFixings = priceFixings.filter(pf =>
-    pf.itemName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    pf.processName.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredPriceFixings = priceFixings.filter(pf => {
+    const term = searchTerm.toLowerCase().trim();
+    if (!term) return true;
+    return (
+      (pf.customerName && pf.customerName.toLowerCase().includes(term)) ||
+      (pf.itemName && pf.itemName.toLowerCase().includes(term)) ||
+      (pf.processName && pf.processName.toLowerCase().includes(term)) ||
+      (pf.price !== undefined && String(pf.price).includes(term))
+    );
+  });
 
   const totalPages = Math.ceil(filteredPriceFixings.length / pagination.itemsPerPage);
   const paginatedPriceFixings = filteredPriceFixings.slice(
@@ -146,18 +215,19 @@ export default function PriceFixingPage() {
     printWindow.document.write('<html><head><title>Pricing Rule Details</title>');
     printWindow.document.write('<style>body { font-family: var(--font-inter), Inter, sans-serif; padding: 40px; color: #333; } .header { border-bottom: 2px solid #ea580c; padding-bottom: 20px; margin-bottom: 30px; } .label { font-weight: bold; color: #666; font-size: 0.8rem; text-transform: uppercase; margin-bottom: 4px; } .value { font-size: 1.1rem; margin-bottom: 20px; font-weight: 500; }</style>');
     printWindow.document.write('</head><body>');
+    const compHeader = company?.name || 'Globus Engineering CRM';
     printWindow.document.write('<div class="header text-center">');
-    printWindow.document.write('<h1 style="margin: 0; color: #ea580c;">Globus Engineering CRM</h1>');
+    printWindow.document.write(`<h1 style="margin: 0; color: #ea580c;">${compHeader}</h1>`);
     printWindow.document.write('<p style="margin: 5px 0 0; color: #666;">Master Data - Special Pricing Entry</p>');
     printWindow.document.write('</div>');
-    
+
     printWindow.document.write(`<div><div class="label">Customer</div><div class="value">${pf.customerName}</div></div>`);
     printWindow.document.write(`<div><div class="label">Item</div><div class="value">${pf.itemName}</div></div>`);
     printWindow.document.write(`<div><div class="label">Process</div><div class="value">${pf.processName}</div></div>`);
     printWindow.document.write(`<div><div class="label">Contract Price</div><div class="value">INR ${Number(pf.price).toLocaleString('en-IN')}</div></div>`);
-    
+
     printWindow.document.write('<div style="margin-top: 50px; text-align: center; font-size: 0.8rem; color: #999; border-top: 1px solid #eee; padding-top: 20px;">Generated on ' + new Date().toLocaleString() + '</div>');
-    
+
     printWindow.document.write('</body></html>');
     printWindow.document.close();
     printWindow.print();
@@ -172,11 +242,11 @@ export default function PriceFixingPage() {
     doc.text("GLOBUS ENGINEERING CRM", 14, 25);
     doc.setFontSize(10);
     doc.text("MASTER DATA: PRICING CONTRACT", 14, 32);
-    
+
     doc.setTextColor(33, 33, 33);
     doc.setFontSize(12);
     doc.text("CONTRACT DETAILS", 14, 55);
-    
+
     autoTable(doc, {
       startY: 60,
       body: [
@@ -189,7 +259,7 @@ export default function PriceFixingPage() {
       styles: { cellPadding: 8, fontSize: 10 },
       columnStyles: { 0: { fontStyle: 'bold', fillColor: [245, 245, 245], cellWidth: 50 } },
     });
-    
+
     doc.setFontSize(10);
     doc.setTextColor(150, 150, 150);
     doc.text(`Generated on ${new Date().toLocaleString()}`, 14, 285);
@@ -203,8 +273,8 @@ export default function PriceFixingPage() {
         <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
           <div className="d-flex align-items-center">
             {(view === 'add' || view === 'view') && (
-              <button 
-                className="back-btn-standard" 
+              <button
+                className="back-btn-standard"
                 onClick={() => setView('list')}
                 title="Back to List"
               >
@@ -212,11 +282,11 @@ export default function PriceFixingPage() {
               </button>
             )}
             <div>
-              <Breadcrumb 
+              <Breadcrumb
                 items={[
                   { label: 'Master Data', href: '/master/price-fixing' },
                   { label: view === 'add' ? (editingId ? 'Price Rules' : 'New Rule') : view === 'view' ? 'Price Profiling' : 'Pricing Matrix', active: true }
-                ]} 
+                ]}
               />
               <h2 className="fw-900 tracking-tight text-dark mb-1 mt-2">
                 {view === 'add' ? (editingId ? 'Edit Price Rule' : 'Add Price Rule') : view === 'view' ? 'Price Profile' : 'Pricing Hub'}
@@ -226,12 +296,12 @@ export default function PriceFixingPage() {
               </p>
             </div>
           </div>
-          
+
           <div className="d-flex align-items-center gap-3">
             {view === 'list' && (
-              <ExportExcel 
-                data={priceFixings} 
-                fileName="Pricing_Master_List" 
+              <ExportExcel
+                data={priceFixings}
+                fileName="Pricing_Master_List"
                 headers={{ customerName: 'Customer', itemName: 'Item', processName: 'Process', price: 'Rate' }}
                 buttonText="Export List"
               />
@@ -267,48 +337,42 @@ export default function PriceFixingPage() {
                     <div className="row g-3 mb-3 align-items-center">
                       <label className="col-auto text-muted fw-bold text-uppercase" style={{ fontSize: '0.70rem', minWidth: '110px' }}>Customer <span className="text-danger">*</span></label>
                       <div className="col">
-                        <select
-                          required
-                          className="form-select form-select-sm"
+                        <SearchableSelect
+                          options={customers.map(c => ({ value: String(c.id), label: c.name }))}
                           value={formData.customerId}
-                          onChange={(e) => setFormData({ ...formData, customerId: e.target.value })}
+                          onChange={(val) => setFormData({ ...formData, customerId: String(val) })}
+                          placeholder={customersLoading ? 'Loading Customers...' : 'Select Customer'}
                           disabled={view === 'view'}
-                        >
-                          <option value="">{customersLoading ? 'Loading Customers...' : 'Select Customer'}</option>
-                          {customers.map(c => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
-                        </select>
+                          required
+                        />
                       </div>
                     </div>
 
                     <div className="row g-3 mb-3 align-items-center">
                       <label className="col-auto text-muted fw-bold text-uppercase" style={{ fontSize: '0.70rem', minWidth: '110px' }}>Item <span className="text-danger">*</span></label>
                       <div className="col">
-                        <select
-                          required
-                          className="form-select form-select-sm"
+                        <SearchableSelect
+                          options={items.map(i => ({ value: String(i.id), label: i.itemName }))}
                           value={formData.itemId}
-                          onChange={(e) => setFormData({ ...formData, itemId: e.target.value })}
+                          onChange={(val) => setFormData({ ...formData, itemId: String(val) })}
+                          placeholder="Select Item"
                           disabled={view === 'view'}
-                        >
-                          <option value="">Select Item</option>
-                          {items.map(i => <option key={i.id} value={String(i.id)}>{i.itemName}</option>)}
-                        </select>
+                          required
+                        />
                       </div>
                     </div>
 
                     <div className="row g-3 mb-3 align-items-center">
                       <label className="col-auto text-muted fw-bold text-uppercase" style={{ fontSize: '0.70rem', minWidth: '110px' }}>Process <span className="text-danger">*</span></label>
                       <div className="col">
-                        <select
-                          required
-                          className="form-select form-select-sm"
+                        <SearchableSelect
+                          options={processes.map(p => ({ value: String(p.id), label: p.processName }))}
                           value={formData.processId}
-                          onChange={(e) => setFormData({ ...formData, processId: e.target.value })}
+                          onChange={(val) => setFormData({ ...formData, processId: String(val) })}
+                          placeholder="Select Process"
                           disabled={view === 'view'}
-                        >
-                          <option value="">Select Process</option>
-                          {processes.map(p => <option key={p.id} value={String(p.id)}>{p.processName}</option>)}
-                        </select>
+                          required
+                        />
                       </div>
                     </div>
 
@@ -433,17 +497,25 @@ export default function PriceFixingPage() {
                                     <i className="bi bi-eye-fill"></i>
                                   </button>
                                   <div className="dropdown">
-                                    <button 
-                                      className="btn btn-sm btn-outline-secondary border-0 text-muted p-0 ms-1 d-flex align-items-center justify-content-center" 
-                                      type="button" 
-                                      id={`actions-${pf.id}`} 
-                                      data-bs-toggle="dropdown" 
+                                    <button
+                                      className="btn btn-sm btn-outline-secondary border-0 text-muted p-0 ms-1 d-flex align-items-center justify-content-center"
+                                      type="button"
+                                      id={`actions-${pf.id}`}
+                                      data-bs-toggle="dropdown"
                                       aria-expanded="false"
                                       style={{ width: '32px', height: '32px', borderRadius: '8px' }}
                                     >
                                       <i className="bi bi-three-dots-vertical fs-5"></i>
                                     </button>
                                     <ul className="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 py-2" aria-labelledby={`actions-${pf.id}`}>
+                                      {mounted && checkActionPermission(user, 'mod_price_fixing', 'edit') && (
+                                        <li>
+                                          <button className="dropdown-item d-flex align-items-center gap-2 py-2" type="button" onClick={() => handleEdit(pf)}>
+                                            <i className="bi bi-pencil-square text-primary"></i>
+                                            <span className="small fw-semibold">Edit Rule</span>
+                                          </button>
+                                        </li>
+                                      )}
                                       <li>
                                         <button className="dropdown-item d-flex align-items-center gap-2 py-2" type="button" onClick={() => handlePrintPricing(pf)}>
                                           <i className="bi bi-printer text-primary"></i>
@@ -460,8 +532,8 @@ export default function PriceFixingPage() {
                                         <>
                                           <li><hr className="dropdown-divider opacity-50" /></li>
                                           <li>
-                                            <button 
-                                              className="dropdown-item d-flex align-items-center gap-2 py-2 text-danger" 
+                                            <button
+                                              className="dropdown-item d-flex align-items-center gap-2 py-2 text-danger"
                                               type="button"
                                               onClick={() => handleDeleteParams(pf.id)}
                                             >
@@ -484,10 +556,10 @@ export default function PriceFixingPage() {
                   {totalPages > 1 && (
                     <div className="p-3 border-top bg-light d-flex justify-content-between align-items-center px-4">
                       <span className="text-muted small">Showing {(pagination.priceFixingPage - 1) * pagination.itemsPerPage + 1} to {Math.min(pagination.priceFixingPage * pagination.itemsPerPage, filteredPriceFixings.length)} of {filteredPriceFixings.length} entries</span>
-                      <PaginationComponent 
-                        currentPage={pagination.priceFixingPage} 
-                        totalPages={totalPages} 
-                        onPageChange={(page) => dispatch(setPriceFixingPage(page))} 
+                      <PaginationComponent
+                        currentPage={pagination.priceFixingPage}
+                        totalPages={totalPages}
+                        onPageChange={(page) => dispatch(setPriceFixingPage(page))}
                       />
 
                     </div>
@@ -499,12 +571,20 @@ export default function PriceFixingPage() {
         </div>
       </div>
 
-      <ConfirmationModal 
+      <ConfirmationModal
         isOpen={deleteModal.isOpen}
         onClose={() => setDeleteModal({ isOpen: false, id: null })}
         onConfirm={confirmDelete}
         title="Delete Price Rule"
         message="Are you sure you want to delete this pricing rule? This action cannot be undone."
+      />
+
+      <StatusModal
+        isOpen={statusModal.isOpen}
+        type={statusModal.type}
+        title={statusModal.title}
+        message={statusModal.message}
+        onClose={() => setStatusModal(prev => ({ ...prev, isOpen: false }))}
       />
 
       <style jsx>{`

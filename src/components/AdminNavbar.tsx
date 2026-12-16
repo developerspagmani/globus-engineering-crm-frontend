@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { Company } from '@/types/modules';
 import { usePathname, useSearchParams } from 'next/navigation';
 import PageModeIndicator from './PageModeIndicator';
+import ConfirmationModal from '@/components/ConfirmationModal';
 
 interface NavbarProps {
   onToggleSidebar: () => void;
@@ -20,6 +21,7 @@ const AdminNavbar: React.FC<NavbarProps> = ({ onToggleSidebar }) => {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const [showLogoutConfirm, setShowLogoutConfirm] = React.useState(false);
 
   // Dynamic Mode Detection Logic
   const getPageModeInfo = () => {
@@ -67,6 +69,11 @@ const AdminNavbar: React.FC<NavbarProps> = ({ onToggleSidebar }) => {
   }, [dispatch, companies.length]);
 
   const handleLogout = () => {
+    setShowLogoutConfirm(true);
+  };
+
+  const handleConfirmLogout = () => {
+    setShowLogoutConfirm(false);
     dispatch(logout());
     router.push('/login');
   };
@@ -190,6 +197,17 @@ const AdminNavbar: React.FC<NavbarProps> = ({ onToggleSidebar }) => {
           </ul>
         </div>
       </div>
+
+      <ConfirmationModal
+        isOpen={showLogoutConfirm}
+        onClose={() => setShowLogoutConfirm(false)}
+        onConfirm={handleConfirmLogout}
+        title="Confirm Logout"
+        message="Are you sure you want to log out of your session?"
+        confirmLabel="Logout"
+        cancelLabel="Stay Logged In"
+        type="danger"
+      />
     </nav>
   );
 };

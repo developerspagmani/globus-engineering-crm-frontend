@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useSelector, useDispatch } from 'react-redux';
 import { RootState } from '@/redux/store';
 import { logout } from '@/redux/features/authSlice';
+import ConfirmationModal from '@/components/ConfirmationModal';
 import { navigationConfig, hasPermission, NavItem } from '@/config/permissions';
 
 interface SidebarProps {
@@ -19,6 +20,13 @@ const AdminSidebar: React.FC<SidebarProps> = ({ collapsed, onClose }) => {
   const searchParams = useSearchParams();
   const dispatch = useDispatch();
   const { user, company } = useSelector((state: RootState) => state.auth);
+  const [showLogoutConfirm, setShowLogoutConfirm] = React.useState(false);
+
+  const handleConfirmLogout = () => {
+    setShowLogoutConfirm(false);
+    dispatch(logout());
+    window.location.href = '/login';
+  };
 
   // Helper to close sidebar when a link is clicked on mobile
   const handleNavClick = () => {
@@ -261,7 +269,7 @@ const AdminSidebar: React.FC<SidebarProps> = ({ collapsed, onClose }) => {
         </div>
         {!collapsed && (
           <button
-            onClick={() => dispatch(logout())}
+            onClick={() => setShowLogoutConfirm(true)}
             className="btn btn-outline-danger btn-sm w-100 d-flex align-items-center justify-content-center gap-2 py-1 mb-1 border-0"
             style={{ fontSize: '0.8rem' }}
           >
@@ -270,6 +278,17 @@ const AdminSidebar: React.FC<SidebarProps> = ({ collapsed, onClose }) => {
           </button>
         )}
       </div>
+
+      <ConfirmationModal
+        isOpen={showLogoutConfirm}
+        onClose={() => setShowLogoutConfirm(false)}
+        onConfirm={handleConfirmLogout}
+        title="Confirm Logout"
+        message="Are you sure you want to log out of your session?"
+        confirmLabel="Logout"
+        cancelLabel="Stay Logged In"
+        type="danger"
+      />
     </div>
   );
 };

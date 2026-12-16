@@ -50,56 +50,22 @@ const VoucherPage = () => {
     }
   }, [dispatch, activeCompany?.id, customers.length, vendors.length]);
 
-  const effectivePartyType = filters.partyType || 'customer';
-  const isVendor = effectivePartyType === 'vendor';
+  const effectivePartyType = 'customer';
+  const isVendor = false;
 
   const partyOptions = useMemo(() => {
-    if (effectivePartyType === 'vendor') {
-      const sorted = [...vendors].sort((a, b) =>
-        (a.name || a.company || '').localeCompare(b.name || b.company || '')
-      );
-      return [
-        { value: 'all', label: 'All Vendors', displayLabel: 'All Vendors' },
-        ...sorted.map(v => ({
-          value: String(v.id),
-          label: v.name || v.company || `Vendor #${v.id}`,
-          displayLabel: v.name || v.company || `Vendor #${v.id}`
-        }))
-      ];
-    } else if (effectivePartyType === 'customer') {
-      const sorted = [...customers].sort((a, b) =>
-        (a.company || a.name || '').localeCompare(b.company || b.name || '')
-      );
-      return [
-        { value: 'all', label: 'All Customers', displayLabel: 'All Customers' },
-        ...sorted.map(c => ({
-          value: String(c.id),
-          label: c.company || c.name || `Customer #${c.id}`,
-          displayLabel: c.company || c.name || `Customer #${c.id}`
-        }))
-      ];
-    } else {
-      const sortedCustomers = [...customers].sort((a, b) =>
-        (a.company || a.name || '').localeCompare(b.company || b.name || '')
-      );
-      const sortedVendors = [...vendors].sort((a, b) =>
-        (a.name || a.company || '').localeCompare(b.name || b.company || '')
-      );
-      return [
-        { value: 'all', label: 'All Parties', displayLabel: 'All Parties' },
-        ...sortedCustomers.map(c => ({
-          value: String(c.id),
-          label: `${c.company || c.name} (Customer)`,
-          displayLabel: c.company || c.name
-        })),
-        ...sortedVendors.map(v => ({
-          value: String(v.id),
-          label: `${v.name || v.company} (Vendor)`,
-          displayLabel: v.name || v.company
-        }))
-      ];
-    }
-  }, [effectivePartyType, vendors, customers]);
+    const sorted = [...customers].sort((a, b) =>
+      (a.company || a.name || '').localeCompare(b.company || b.name || '')
+    );
+    return [
+      { value: 'all', label: 'All Customers', displayLabel: 'All Customers' },
+      ...sorted.map(c => ({
+        value: String(c.id),
+        label: c.company || c.name || `Customer #${c.id}`,
+        displayLabel: c.company || c.name || `Customer #${c.id}`
+      }))
+    ];
+  }, [customers]);
 
   // 1. Initial Load: Read all query parameters from URL and populate Redux state
   useEffect(() => {
@@ -117,7 +83,8 @@ const VoucherPage = () => {
     const qSortOrder = searchParams.get('sortOrder') as 'asc' | 'desc';
 
     const initialFilters: any = {};
-    if (qPartyType) initialFilters.partyType = qPartyType;
+    // Strictly lock partyType to customer
+    initialFilters.partyType = 'customer';
     if (qSearch !== null && qSearch !== '') initialFilters.search = qSearch;
     if (qCustomerId !== null && qCustomerId !== '' && qCustomerId !== 'all') initialFilters.customerId = qCustomerId;
     if (qType !== null && qType !== '') initialFilters.type = qType;
@@ -154,9 +121,8 @@ const VoucherPage = () => {
     const handler = setTimeout(() => {
       const params = new URLSearchParams();
 
-      if (filters.partyType && filters.partyType !== 'customer') {
-        params.set('partyType', filters.partyType);
-      }
+      // Strictly lock partyType to customer
+      params.set('partyType', 'customer');
       if (filters.search && filters.search.trim()) {
         params.set('search', filters.search.trim());
       }
@@ -221,7 +187,7 @@ const VoucherPage = () => {
         limit: pagination.itemsPerPage,
         search: filters.search,
         type: filters.type !== 'all' ? filters.type : undefined,
-        partyType: filters.partyType !== 'all' ? filters.partyType : undefined,
+        partyType: 'customer',
         customerId: filters.customerId !== 'all' ? filters.customerId : undefined,
         status: filters.status !== 'all' ? filters.status : undefined,
         fromDate: filters.fromDate,
@@ -247,7 +213,7 @@ const VoucherPage = () => {
   ]);
 
   const totalPages = pagination.totalPages;
-  const paginatedItems = items;
+  const paginatedItems = items.filter(v => (v.partyType || (v as any).party_type || 'customer').toLowerCase() === 'customer');
 
   const handleSort = (field: string) => {
     const newOrder = sorting.sortBy === field && sorting.sortOrder === 'asc' ? 'desc' : 'asc';
@@ -314,7 +280,7 @@ const VoucherPage = () => {
     let url = `/vouchers?page=1&limit=1000000&company_id=${activeCompany.id}`;
     if (filters.search) url += `&search=${encodeURIComponent(filters.search)}`;
     if (filters.type && filters.type !== 'all') url += `&type=${filters.type}`;
-    if (filters.partyType) url += `&partyType=${filters.partyType}`;
+    url += '&partyType=customer';
     const targetPartyId = filters.customerId || filters.partyId;
     if (targetPartyId && targetPartyId !== 'all') url += `&partyId=${targetPartyId}`;
     if (filters.status && filters.status !== 'all') url += `&status=${filters.status}`;
@@ -335,6 +301,7 @@ const VoucherPage = () => {
   const confirmDelete = () => {
     if (deleteModal.id) {
       (dispatch as any)(deleteVoucher(deleteModal.id));
+      setDeleteModal({ isOpen: false, id: null });
     }
   };
 
@@ -413,12 +380,12 @@ const VoucherPage = () => {
       <div className="card filter-card" style={{ overflow: 'visible', position: 'relative', zIndex: 100 }}>
         <div className="card-body p-3" style={{ overflow: 'visible' }}>
           <div className="filter-bar-row d-flex flex-wrap gap-2 align-items-center">
-            <div className="filter-item-select" style={{ minWidth: '150px' }}>
+            {/* <div className="filter-item-select" style={{ minWidth: '150px' }}>
               <PartyTypeToggle
                 partyType={(filters.partyType as any) || 'customer'}
                 setPartyType={(val) => dispatch(setVoucherFilters({ partyType: val, customerId: 'all', partyId: 'all' }))}
               />
-            </div>
+            </div> */}
             
             {/* Separate Customer Dropdown List with Search Input */}
             <div className="filter-item-select flex-grow-1 voucher-customer-filter" style={{ minWidth: '240px' }}>
@@ -426,7 +393,7 @@ const VoucherPage = () => {
                 options={partyOptions}
                 value={filters.customerId || 'all'}
                 onChange={(val) => dispatch(setVoucherFilters({ customerId: String(val), partyId: String(val) }))}
-                placeholder={isVendor ? 'Select Vendor' : 'Select Customer'}
+                placeholder="Select Customer"
                 className="w-100"
               />
             </div>
@@ -592,13 +559,13 @@ const VoucherPage = () => {
                               </button>
                               <ul className="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 py-2" aria-labelledby={`actions-${voucher.id}`}>
                                 <li>
-                                  <button className="dropdown-item d-flex align-items-center gap-2 py-2" type="button" onClick={() => handlePrintVoucherRecord(voucher)}>
+                                  <button className="dropdown-item d-flex align-items-center gap-2 py-2" type="button" onClick={(e) => { e.stopPropagation(); handlePrintVoucherRecord(voucher); }}>
                                     <i className="bi bi-printer text-primary"></i>
                                     <span className="small fw-semibold">Quick Print</span>
                                   </button>
                                 </li>
                                 <li>
-                                  <button className="dropdown-item d-flex align-items-center gap-2 py-2" type="button" onClick={() => handleExportPDFVoucherRecord(voucher)}>
+                                  <button className="dropdown-item d-flex align-items-center gap-2 py-2" type="button" onClick={(e) => { e.stopPropagation(); handleExportPDFVoucherRecord(voucher); }}>
                                     <i className="bi bi-file-earmark-pdf text-danger"></i>
                                     <span className="small fw-semibold">Export PDF</span>
                                   </button>
@@ -610,7 +577,7 @@ const VoucherPage = () => {
                                       <button 
                                         className="dropdown-item d-flex align-items-center gap-2 py-2 text-danger" 
                                         type="button"
-                                        onClick={() => handleDeleteParams(voucher.id)}
+                                        onClick={(e) => { e.stopPropagation(); handleDeleteParams(voucher.id); }}
                                       >
                                         <i className="bi bi-trash3"></i>
                                         <span className="small fw-semibold">Remove Record</span>

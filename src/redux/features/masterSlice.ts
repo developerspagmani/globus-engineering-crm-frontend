@@ -81,7 +81,7 @@ const initialState: MasterState = {
     itemSortOrder: 'desc',
     processSortBy: 'process_name',
     processSortOrder: 'desc',
-    priceFixingSortBy: 'id',
+    priceFixingSortBy: 'created_at',
     priceFixingSortOrder: 'desc'
   }
 };

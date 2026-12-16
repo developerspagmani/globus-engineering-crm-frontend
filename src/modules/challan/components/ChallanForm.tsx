@@ -184,6 +184,54 @@ const ChallanForm: React.FC<ChallanFormProps> = ({ initialData, mode }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // 1. Validate Party
+    if (!formData.partyId || !String(formData.partyId).trim()) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Party Required',
+        message: 'Please select a Customer or Party for the delivery challan.'
+      });
+      return;
+    }
+
+    // 2. Validate Challan No
+    if (!formData.challanNo || !String(formData.challanNo).trim()) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Challan Number Required',
+        message: 'Please enter the Challan Number.'
+      });
+      return;
+    }
+
+    // 3. Validate Items & Quantities
+    if (!formData.items || formData.items.length === 0) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'No Items Added',
+        message: 'Please add at least one line item to the challan.'
+      });
+      return;
+    }
+
+    for (let i = 0; i < formData.items.length; i++) {
+      const it = formData.items[i];
+      const desc = it.description || `Row #${i + 1}`;
+      if (!it.quantity || Number(it.quantity) <= 0) {
+        setModal({
+          isOpen: true,
+          type: 'error',
+          title: 'Quantity Required',
+          message: `Please enter the quantity for item "${desc}".`
+        });
+        return;
+      }
+    }
+
     try {
       setIsSubmitting(true);
       if (mode === 'create') {

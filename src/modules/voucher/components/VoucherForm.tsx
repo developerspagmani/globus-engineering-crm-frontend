@@ -45,24 +45,15 @@ const VoucherForm: React.FC<VoucherFormProps> = ({ initialData, mode }) => {
     selectedInvoices: [] as { id: string, invoiceNo: string, amount: number, adjustmentType: string, adjustmentValue: number }[]
   });
 
-  // On mount: read partyType from URL and set form state immediately (window.location is guaranteed client-side)
-  // This runs BEFORE the initialData effect so correct defaults are set first
+  // On mount: ensure partyType is strictly locked to customer
   useEffect(() => {
     if (mode !== 'create') return;
-    const params = new URLSearchParams(window.location.search);
-    const pt = params.get('partyType');
-    const vid = params.get('vendorId');
-    if (pt === 'vendor' && vid) {
-      setFormData(prev => ({
-        ...prev,
-        partyType: 'vendor',
-        type: 'payment',
-        vendorId: vid,
-        partyId: vid,
-        customerId: ''
-      }));
-    }
-  }, []); // empty deps = run once on mount only
+    setFormData(prev => ({
+      ...prev,
+      partyType: 'customer',
+      vendorId: ''
+    }));
+  }, [mode]);
  
    const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
  
@@ -90,48 +81,55 @@ const VoucherForm: React.FC<VoucherFormProps> = ({ initialData, mode }) => {
   });
 
   const [settleModal, setSettleModal] = useState<{
-    invoice: any;
+    invoices: any[];
     step: 1 | 2;
     acknowledged: boolean;
   } | null>(null);
   const [isSettling, setIsSettling] = useState(false);
 
-  const handleConfirmSettle = async (invoiceToSettle: any) => {
-    if (!invoiceToSettle) return;
+  const handleConfirmSettle = async (invoicesToSettle: any[]) => {
+    if (!invoicesToSettle || invoicesToSettle.length === 0) return;
     try {
       setIsSettling(true);
-      const invoiceId = invoiceToSettle.id;
-      const res = await api.patch(`/invoices/${invoiceId}/toggle-status`, { status: 'CLOSED' });
+      const invoiceIds = invoicesToSettle.map(inv => String(inv.id));
+
+      // Close the settled invoices in database without creating a voucher or ledger entry
+      await Promise.all(
+        invoiceIds.map(id => api.patch(`/invoices/${id}/toggle-status`, { status: 'CLOSED' }))
+      );
       
-      if (res.data?.success) {
-        // Remove from selectedInvoices if currently selected
-        setFormData(prev => ({
-          ...prev,
-          selectedInvoices: prev.selectedInvoices.filter(i => String(i.id) !== String(invoiceId))
+      // Remove settled invoices from selectedInvoices
+      setFormData(prev => ({
+        ...prev,
+        selectedInvoices: prev.selectedInvoices.filter(i => !invoiceIds.includes(String(i.id)))
+      }));
+
+      // Refresh Redux state for invoices so settled entries are removed from pending lists
+      if (activeCompany?.id) {
+        (dispatch as any)(fetchInvoices({ 
+          company_id: activeCompany.id, 
+          limit: 5000,
+          ...(formData.partyType === 'customer' && formData.partyId ? { customerId: formData.partyId } : {}),
+          ...(formData.partyType === 'vendor' ? { partyType: 'vendor' } : {})
         }));
-
-        // Refresh invoices in Redux so the settled invoice disappears from pending lists
-        if (activeCompany?.id) {
-          (dispatch as any)(fetchInvoices({ 
-            company_id: activeCompany.id, 
-            limit: 5000,
-            ...(formData.partyType === 'customer' && formData.partyId ? { customerId: formData.partyId } : {})
-          }));
-        }
-
-        setModal({
-          isOpen: true,
-          type: 'success',
-          title: 'Invoice Settled',
-          message: `Invoice #${invoiceToSettle.invoiceNumber || invoiceToSettle.invoiceNo || invoiceId} has been successfully marked as SETTLED and removed from Pending Payments.`
-        });
       }
+
+      const invoiceNumbers = invoicesToSettle
+        .map(inv => inv.invoiceNumber || inv.invoiceNo || inv.id)
+        .join(', ');
+
+      setModal({
+        isOpen: true,
+        type: 'success',
+        title: invoicesToSettle.length > 1 ? 'Invoices Settled' : 'Invoice Settled',
+        message: `Invoice(s) #${invoiceNumbers} successfully marked as SETTLED (removed from Pending Payments without creating a voucher or ledger entry).`
+      });
     } catch (err: any) {
       setModal({
         isOpen: true,
         type: 'error',
         title: 'Settlement Failed',
-        message: err.response?.data?.error || err.message || 'Failed to settle invoice.'
+        message: err.response?.data?.error || err.message || 'Failed to settle invoices.'
       });
     } finally {
       setIsSettling(false);
@@ -145,11 +143,12 @@ const VoucherForm: React.FC<VoucherFormProps> = ({ initialData, mode }) => {
     if (activeCompany?.id) {
       // Only fetch a general list if we don't already have a specific party selected
       // Also check the URL directly, because on hard-reload formData.partyId might be empty initially
-      const partyIdFromUrl = searchParams.get('customerId') || searchParams.get('vendorId');
+      const partyIdFromUrl = searchParams.get('customerId');
       if (!formData.partyId && !partyIdFromUrl) {
         (dispatch as any)(fetchInvoices({ 
           company_id: activeCompany.id, 
-          limit: 1000
+          limit: 1000,
+          partyType: 'customer'
         }));
       }
 
@@ -170,10 +169,11 @@ const VoucherForm: React.FC<VoucherFormProps> = ({ initialData, mode }) => {
           customerId: formData.partyId
         }));
       } else {
-        // For vendors, we just fetch a general large batch
+        // For vendors, fetch vendor-specific invoices so all pending vendor bills are returned
         (dispatch as any)(fetchInvoices({ 
           company_id: activeCompany.id, 
-          limit: 2000
+          limit: 5000,
+          partyType: 'vendor'
         }));
       }
     }
@@ -500,6 +500,39 @@ const VoucherForm: React.FC<VoucherFormProps> = ({ initialData, mode }) => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    // 1. Validate Party
+    if (!formData.partyId) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Party Required',
+        message: 'Please select a Customer or Vendor.'
+      });
+      return;
+    }
+
+    // 2. Validate Selected Invoices
+    if (!formData.selectedInvoices || formData.selectedInvoices.length === 0) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'No Invoices Selected',
+        message: 'Please select at least one invoice to settle.'
+      });
+      return;
+    }
+
+    // 3. Validate Amount
+    if (netPayableAmount <= 0) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Enter Amount',
+        message: 'Payment amount must be greater than zero.'
+      });
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       const commonTdsVal = Number(formData.commonTds) || 0;
@@ -641,9 +674,11 @@ const VoucherForm: React.FC<VoucherFormProps> = ({ initialData, mode }) => {
       const normItemNo = itemNo.replace(/^0+/, '');
 
       // 1. Match by Database ID (strongest)
-      if (invId !== '' && itemId !== '' && invId === itemId) return true;
+      if (invId !== '' && itemId !== '') {
+        return invId === itemId;
+      }
       
-      // 2. Match by normalized invoice number (handles '0015' vs '15')
+      // 2. Match by normalized invoice number (fallback only if ID is missing)
       const numbersMatch = (invNo !== '' && itemNo !== '' && invNo === itemNo) ||
                            (normInvNo !== '' && normItemNo !== '' && normInvNo === normItemNo);
 
@@ -695,7 +730,9 @@ const VoucherForm: React.FC<VoucherFormProps> = ({ initialData, mode }) => {
     }
 
     const pendingAmount = Number(inv.grandTotal || 0) - Number(inv.paidAmount || 0);
-    const isNotPaid = inv.status?.toLowerCase() !== 'paid' && inv.status?.toLowerCase() !== 'completed' && pendingAmount > 0;
+    const rawStatus = (inv.status || '').toLowerCase().trim();
+    const isClosedOrSettled = rawStatus === 'paid' || rawStatus === 'completed' || rawStatus === 'closed' || rawStatus === 'settled' || rawStatus === 'cancelled';
+    const isNotPaid = !isClosedOrSettled && pendingAmount > 0.5;
     
     // Smart Filtering: If voucher is linked to a specific inward, show ONLY that context
     const vchInwardId = String((initialData as any)?.inwardId || (initialData as any)?.inward_id || '');
@@ -709,9 +746,27 @@ const VoucherForm: React.FC<VoucherFormProps> = ({ initialData, mode }) => {
     }
 
     if (formData.partyType === 'vendor') {
-      const matchedInward = (inwards || []).find(inw => String(inw.id) === invInwardId);
-      const isMatched = !!matchedInward && (
-        String(matchedInward.vendorId || (matchedInward as any).vendor_id) === String(formData.vendorId)
+      const targetVendorId = String(formData.vendorId || formData.partyId || searchParams.get('vendorId') || '');
+      const targetPartyName = (formData.partyName || '').toLowerCase().trim();
+
+      const matchedInward = invInwardId ? (inwards || []).find(inw => String(inw.id) === invInwardId) : null;
+      const inwardVendorId = matchedInward ? String(matchedInward.vendorId || (matchedInward as any).vendor_id || '') : '';
+
+      const invVendorId = String((inv as any).vendorId || (inv as any).vendor_id || '');
+      const invCustomerId = String(inv.customerId || (inv as any).customer_id || '');
+      const invPartyName = String(inv.customerName || (inv as any).partyName || (inv as any).vendorName || '').toLowerCase().trim();
+
+      const isMatched = (
+        (targetVendorId !== '' && (
+          inwardVendorId === targetVendorId ||
+          invVendorId === targetVendorId ||
+          invCustomerId === targetVendorId
+        )) ||
+        (targetPartyName !== '' && invPartyName !== '' && (
+          invPartyName === targetPartyName ||
+          invPartyName.includes(targetPartyName) ||
+          targetPartyName.includes(invPartyName)
+        ))
       );
       return (isMatched && isNotPaid) || isSelected;
     } else {
@@ -720,18 +775,17 @@ const VoucherForm: React.FC<VoucherFormProps> = ({ initialData, mode }) => {
     }
   });
 
-  // Deduplicate by normalized invoice number — prefer selected invoices over unselected ones
-  const invoicesByNormNo = new Map<string, any>();
+  // Deduplicate strictly by unique invoice ID so distinct invoices are never collapsed
+  const invoicesById = new Map<string, any>();
   customerInvoices.forEach((inv: any) => {
-    const normNo = String(inv.invoiceNumber || inv.invoice_no || inv.id || '').replace(/^0+/, '');
-    const key = normNo || String(inv.id);
-    const existing = invoicesByNormNo.get(key);
+    const key = String(inv.id);
+    const existing = invoicesById.get(key);
     // Keep the selected invoice; otherwise keep first found
     if (!existing || (!isInvoiceSelected(existing) && isInvoiceSelected(inv))) {
-      invoicesByNormNo.set(key, inv);
+      invoicesById.set(key, inv);
     }
   });
-  const uniqueCustomerInvoices = Array.from(invoicesByNormNo.values());
+  const uniqueCustomerInvoices = Array.from(invoicesById.values());
 
   return (
 
@@ -795,28 +849,16 @@ const VoucherForm: React.FC<VoucherFormProps> = ({ initialData, mode }) => {
                 <option value="payment">PAYMENT (OUT)</option>
               </select>
             </div>
+            {/* Party Type locked strictly to Customer */}
             <div className="col-md-6 d-flex align-items-center gap-3">
               <label className="text-muted small fw-bold col-3">Party Type</label>
-              <select
-                className="form-select"
-                value={formData.partyType}
-                onChange={e => {
-                  const newType = e.target.value as 'customer' | 'vendor';
-                  setFormData(prev => ({
-                    ...prev,
-                    partyType: newType,
-                    type: newType === 'vendor' ? 'payment' : 'receipt',
-                    partyId: '',
-                    partyName: '',
-                    customerId: '',
-                    vendorId: ''
-                  }));
-                }}
-                disabled={mode === 'view'}
-              >
-                <option value="customer">Customer</option>
-                <option value="vendor">Vendor</option>
-              </select>
+              <input
+                type="text"
+                className="form-control bg-light fw-bold text-dark"
+                value="Customer"
+                disabled
+                readOnly
+              />
             </div>
             <div className="col-md-12 d-flex align-items-center gap-3">
               <label className="text-muted x-small fw-bold" style={{ width: '12.5%', flexShrink: 0 }}>SELECT PARTY <span className="text-danger">*</span></label>
@@ -826,13 +868,10 @@ const VoucherForm: React.FC<VoucherFormProps> = ({ initialData, mode }) => {
                 </div>
               ) : (
                 <SearchableSelect
-                  options={formData.partyType === 'customer' 
-                    ? customers.map(c => ({ value: c.id, label: c.company || c.name }))
-                    : (vendors as any[]).map(v => ({ value: v.id, label: v.name }))
-                  }
+                  options={customers.map(c => ({ value: c.id, label: c.company || c.name }))}
                   value={formData.partyId}
-                  onChange={(val) => handlePartyChange(String(val), formData.partyType)}
-                  placeholder={`Select ${formData.partyType === 'customer' ? 'Customer' : 'Vendor'}`}
+                  onChange={(val) => handlePartyChange(String(val), 'customer')}
+                  placeholder="Select Customer"
                   className="w-100"
                 />
               )}
@@ -875,7 +914,9 @@ const VoucherForm: React.FC<VoucherFormProps> = ({ initialData, mode }) => {
                         const invNo = String(inv.invoiceNumber || inv.invoice_no || '');
                         const invInwardId = String(inv.inwardId || inv.inward_id || '');
                         
-                        if (invId !== '' && itemId !== '' && invId === itemId) return true;
+                        if (invId !== '' && itemId !== '') {
+                          return invId === itemId;
+                        }
                         if (invNo !== '' && itemNo !== '' && invNo === itemNo) {
                           if (invInwardId !== '' && itemInwardId !== '') {
                             if (invInwardId === itemInwardId) return true;
@@ -953,7 +994,7 @@ const VoucherForm: React.FC<VoucherFormProps> = ({ initialData, mode }) => {
                                  onClick={(e) => {
                                    e.stopPropagation();
                                    setSettleModal({
-                                     invoice: inv,
+                                     invoices: [inv],
                                      step: 1,
                                      acknowledged: false,
                                    });
@@ -1013,7 +1054,7 @@ const VoucherForm: React.FC<VoucherFormProps> = ({ initialData, mode }) => {
                        </React.Fragment>
                       );
                     })}
-                    {formData.partyType === 'customer' && formData.customerId && customerInvoices.length === 0 && mode !== 'view' && (
+                    {formData.customerId && customerInvoices.length === 0 && mode !== 'view' && (
                       <tr>
                         <td colSpan={6} className="text-center py-5 text-muted small">
                           {allInvoices.some(inv => String(inv.customerId) === String(formData.customerId)) 
@@ -1022,23 +1063,9 @@ const VoucherForm: React.FC<VoucherFormProps> = ({ initialData, mode }) => {
                         </td>
                       </tr>
                     )}
-                    {formData.partyType === 'vendor' && formData.vendorId && customerInvoices.length === 0 && mode !== 'view' && (
-                      <tr>
-                        <td colSpan={6} className="text-center py-5 text-muted small">
-                          {allInvoices.some(inv => String((inv as any).vendorId || (inv as any).vendor_id) === String(formData.vendorId)) 
-                            ? "All inward bills for this vendor are fully paid" 
-                            : "No outstanding invoices found for this vendor"}
-                        </td>
-                      </tr>
-                    )}
-                    {formData.partyType === 'customer' && !formData.customerId && (
+                    {!formData.customerId && (
                       <tr>
                         <td colSpan={mode !== 'view' ? 6 : 5} className="text-center py-5 text-muted small">Please select a customer to view invoices</td>
-                      </tr>
-                    )}
-                    {formData.partyType === 'vendor' && !formData.vendorId && (
-                      <tr>
-                        <td colSpan={mode !== 'view' ? 6 : 5} className="text-center py-5 text-muted small">Please select a vendor to view invoices</td>
                       </tr>
                     )}
                   </>
@@ -1119,9 +1146,10 @@ const VoucherForm: React.FC<VoucherFormProps> = ({ initialData, mode }) => {
                     className="btn px-4 py-2 rounded-pill fw-bold text-dark border d-flex align-items-center gap-2 shadow-sm"
                     style={{ backgroundColor: '#f8fafc' }}
                     onClick={() => {
-                      const firstSelected = formData.selectedInvoices[0];
-                      const targetInv = allInvoices.find(i => String(i.id) === String(firstSelected.id)) || firstSelected;
-                      setSettleModal({ invoice: targetInv, step: 1, acknowledged: false });
+                      const selectedList = formData.selectedInvoices.map(sel => 
+                        allInvoices.find(i => String(i.id) === String(sel.id)) || sel
+                      );
+                      setSettleModal({ invoices: selectedList, step: 1, acknowledged: false });
                     }}
                     title="Close / Settle selected invoice without cash/bank payment voucher"
                   >
@@ -1177,170 +1205,181 @@ const VoucherForm: React.FC<VoucherFormProps> = ({ initialData, mode }) => {
         )}
 
         {/* Double Confirmation Modal for Settle / Close Invoice */}
-        {settleModal && (
-          <div 
-            className="modal fade show d-block" 
-            tabIndex={-1} 
-            style={{ backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 1070 }}
-            onClick={() => {
-              if (!isSettling) setSettleModal(null);
-            }}
-          >
+        {settleModal && (() => {
+          const settleInvoices = settleModal.invoices || [];
+          const isMultiple = settleInvoices.length > 1;
+          const totalSettleBalance = settleInvoices.reduce((sum, i) => sum + Number(i.grandTotal || i.amount || 0), 0);
+          const invoiceNumbersStr = settleInvoices.map(i => i.invoiceNumber || i.invoiceNo || i.id).join(', ');
+
+          return (
             <div 
-              className="modal-dialog modal-dialog-centered" 
-              style={{ maxWidth: '520px' }}
-              onClick={(e) => e.stopPropagation()}
+              className="modal fade show d-block" 
+              tabIndex={-1} 
+              style={{ backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 1070 }}
+              onClick={() => {
+                if (!isSettling) setSettleModal(null);
+              }}
             >
-              <div className="modal-content shadow-lg border-0 rounded-4 overflow-hidden">
-                {settleModal.step === 1 ? (
-                  // Step 1: Initial Settlement Review
-                  <>
-                    <div className="modal-header border-bottom px-4 py-3 bg-light">
-                      <div className="d-flex align-items-center gap-2">
-                        <div className="rounded-circle bg-warning-subtle text-warning p-2 d-flex align-items-center justify-content-center" style={{ width: '38px', height: '38px' }}>
-                          <i className="bi bi-exclamation-circle-fill fs-5"></i>
-                        </div>
-                        <div>
-                          <h5 className="modal-title fw-bold text-dark mb-0">Settle / Close Invoice</h5>
-                          <span className="badge bg-secondary-subtle text-secondary small">Step 1 of 2: Review Settlement</span>
-                        </div>
-                      </div>
-                      <button 
-                        type="button" 
-                        className="btn-close" 
-                        disabled={isSettling}
-                        onClick={() => setSettleModal(null)}
-                      ></button>
-                    </div>
-                    <div className="modal-body p-4">
-                      <p className="text-muted small mb-3">
-                        You are about to mark this invoice as settled. Once confirmed, it will be <strong>removed from Pending Payments</strong> without creating a receipt voucher.
-                      </p>
-
-                      <div className="bg-light p-3 rounded-3 border mb-3">
-                        <div className="row g-2 small">
-                          <div className="col-5 text-muted">Party Name:</div>
-                          <div className="col-7 fw-bold text-dark text-truncate">{formData.partyName || settleModal.invoice.customerName || 'N/A'}</div>
-                          
-                          <div className="col-5 text-muted">Invoice Number:</div>
-                          <div className="col-7 fw-bold text-primary">{settleModal.invoice.invoiceNumber || settleModal.invoice.invoiceNo || settleModal.invoice.id}</div>
-                          
-                          <div className="col-5 text-muted">Invoice Date:</div>
-                          <div className="col-7 text-dark">{settleModal.invoice.date || settleModal.invoice.invoice_date ? new Date(settleModal.invoice.date || settleModal.invoice.invoice_date).toLocaleDateString('en-GB') : 'N/A'}</div>
-
-                          <div className="col-5 text-muted">Total / Balance:</div>
-                          <div className="col-7 fw-bold text-danger fs-6">
-                            ₹ {(settleModal.invoice.grandTotal || settleModal.invoice.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              <div 
+                className="modal-dialog modal-dialog-centered" 
+                style={{ maxWidth: '520px' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="modal-content shadow-lg border-0 rounded-4 overflow-hidden">
+                  {settleModal.step === 1 ? (
+                    // Step 1: Initial Settlement Review
+                    <>
+                      <div className="modal-header border-bottom px-4 py-3 bg-light">
+                        <div className="d-flex align-items-center gap-2">
+                          <div className="rounded-circle bg-warning-subtle text-warning p-2 d-flex align-items-center justify-content-center" style={{ width: '38px', height: '38px' }}>
+                            <i className="bi bi-exclamation-circle-fill fs-5"></i>
+                          </div>
+                          <div>
+                            <h5 className="modal-title fw-bold text-dark mb-0">Settle / Close Invoice</h5>
+                            <span className="badge bg-secondary-subtle text-secondary small">Step 1 of 2: Review Settlement</span>
                           </div>
                         </div>
+                        <button 
+                          type="button" 
+                          className="btn-close" 
+                          disabled={isSettling}
+                          onClick={() => setSettleModal(null)}
+                        ></button>
                       </div>
+                      <div className="modal-body p-4">
+                        <p className="text-muted small mb-3">
+                          You are about to mark {isMultiple ? `these ${settleInvoices.length} invoices` : 'this invoice'} as settled. Once confirmed, {isMultiple ? 'they' : 'it'} will be marked as closed without creating a voucher or ledger entry and will be <strong>removed from Pending Payments</strong>.
+                        </p>
 
-                      <div className="alert alert-warning py-2 px-3 small d-flex align-items-center gap-2 mb-0">
-                        <i className="bi bi-info-circle-fill text-warning fs-5"></i>
-                        <div>Click <strong>Proceed to Confirm Settlement</strong> to finalize marking this invoice as settled.</div>
-                      </div>
-                    </div>
-                    <div className="modal-footer border-top px-4 py-3 bg-light d-flex justify-content-between">
-                      <button 
-                        type="button" 
-                        className="btn btn-outline-secondary rounded-pill px-4" 
-                        onClick={() => setSettleModal(null)}
-                      >
-                        Cancel
-                      </button>
-                      <button 
-                        type="button" 
-                        className="btn btn-dark rounded-pill px-4 d-inline-flex align-items-center gap-2 shadow-sm"
-                        onClick={() => setSettleModal({ ...settleModal, step: 2, acknowledged: false })}
-                      >
-                        Proceed to Confirm Settlement
-                        <i className="bi bi-arrow-right"></i>
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  // Step 2: Final Double Confirmation
-                  <>
-                    <div className="modal-header border-bottom px-4 py-3 bg-danger-subtle text-danger">
-                      <div className="d-flex align-items-center gap-2">
-                        <div className="rounded-circle bg-danger text-white p-2 d-flex align-items-center justify-content-center" style={{ width: '38px', height: '38px' }}>
-                          <i className="bi bi-shield-exclamation fs-5"></i>
-                        </div>
-                        <div>
-                          <h5 className="modal-title fw-bold text-danger mb-0">Confirm to Settled</h5>
-                          <span className="badge bg-danger text-white small">Step 2 of 2: Required Authorization</span>
-                        </div>
-                      </div>
-                      <button 
-                        type="button" 
-                        className="btn-close" 
-                        disabled={isSettling}
-                        onClick={() => setSettleModal(null)}
-                      ></button>
-                    </div>
-                    <div className="modal-body p-4">
-                      <div className="text-center mb-3">
-                        <div className="fs-5 fw-bold text-dark mb-1">
-                          Confirm to Settle Invoice #{settleModal.invoice.invoiceNumber || settleModal.invoice.invoiceNo || settleModal.invoice.id}?
-                        </div>
-                        <div className="text-danger fw-semibold small">
-                          Balance to Settle: ₹ {(settleModal.invoice.grandTotal || settleModal.invoice.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </div>
-                      </div>
+                        <div className="bg-light p-3 rounded-3 border mb-3">
+                          <div className="row g-2 small">
+                            <div className="col-5 text-muted">Party Name:</div>
+                            <div className="col-7 fw-bold text-dark text-truncate">{formData.partyName || settleInvoices[0]?.customerName || 'N/A'}</div>
+                            
+                            <div className="col-5 text-muted">{isMultiple ? `Invoices (${settleInvoices.length}):` : 'Invoice Number:'}</div>
+                            <div className="col-7 fw-bold text-primary">{invoiceNumbersStr}</div>
+                            
+                            {!isMultiple && (
+                              <>
+                                <div className="col-5 text-muted">Invoice Date:</div>
+                                <div className="col-7 text-dark">{settleInvoices[0]?.date || settleInvoices[0]?.invoice_date ? new Date(settleInvoices[0].date || settleInvoices[0].invoice_date).toLocaleDateString('en-GB') : 'N/A'}</div>
+                              </>
+                            )}
 
-                      <div className="alert alert-secondary py-2 px-3 small text-muted mb-3">
-                        <i className="bi bi-exclamation-triangle-fill text-danger me-2"></i>
-                        This invoice will be marked as <strong>CLOSED</strong> in the database and immediately removed from Pending Payments.
-                      </div>
+                            <div className="col-5 text-muted">Total / Balance:</div>
+                            <div className="col-7 fw-bold text-danger fs-6">
+                              ₹ {totalSettleBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </div>
+                          </div>
+                        </div>
 
-                      <div className="form-check p-3 bg-light rounded-3 border">
-                        <input 
-                          className="form-check-input ms-0 me-2" 
-                          type="checkbox" 
-                          id="confirmToSettleCheckbox"
-                          checked={settleModal.acknowledged}
-                          onChange={(e) => setSettleModal({ ...settleModal, acknowledged: e.target.checked })}
-                        />
-                        <label className="form-check-label fw-bold text-dark small" htmlFor="confirmToSettleCheckbox" style={{ cursor: 'pointer' }}>
-                          I confirm to mark Invoice #{settleModal.invoice.invoiceNumber || settleModal.invoice.invoiceNo || settleModal.invoice.id} as Settled / Closed.
-                        </label>
+                        <div className="alert alert-warning py-2 px-3 small d-flex align-items-center gap-2 mb-0">
+                          <i className="bi bi-info-circle-fill text-warning fs-5"></i>
+                          <div>Click <strong>Proceed to Confirm Settlement</strong> to finalize marking {isMultiple ? 'these invoices' : 'this invoice'} as settled.</div>
+                        </div>
                       </div>
-                    </div>
-                    <div className="modal-footer border-top px-4 py-3 bg-light d-flex justify-content-between">
-                      <button 
-                        type="button" 
-                        className="btn btn-outline-secondary rounded-pill px-4" 
-                        disabled={isSettling}
-                        onClick={() => setSettleModal({ ...settleModal, step: 1 })}
-                      >
-                        <i className="bi bi-arrow-left me-1"></i>
-                        Back
-                      </button>
-                      <button 
-                        type="button" 
-                        className="btn btn-danger rounded-pill px-4 d-inline-flex align-items-center gap-2 shadow-sm"
-                        disabled={!settleModal.acknowledged || isSettling}
-                        onClick={() => handleConfirmSettle(settleModal.invoice)}
-                      >
-                        {isSettling ? (
-                          <>
-                            <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-                            Settling Invoice...
-                          </>
-                        ) : (
-                          <>
-                            <i className="bi bi-check2-circle"></i>
-                            Confirm to Settled
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </>
-                )}
+                      <div className="modal-footer border-top px-4 py-3 bg-light d-flex justify-content-between">
+                        <button 
+                          type="button" 
+                          className="btn btn-outline-secondary rounded-pill px-4" 
+                          onClick={() => setSettleModal(null)}
+                        >
+                          Cancel
+                        </button>
+                        <button 
+                          type="button" 
+                          className="btn btn-dark rounded-pill px-4 d-inline-flex align-items-center gap-2 shadow-sm"
+                          onClick={() => setSettleModal({ ...settleModal, step: 2, acknowledged: false })}
+                        >
+                          Proceed to Confirm Settlement
+                          <i className="bi bi-arrow-right"></i>
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    // Step 2: Final Double Confirmation
+                    <>
+                      <div className="modal-header border-bottom px-4 py-3 bg-danger-subtle text-danger">
+                        <div className="d-flex align-items-center gap-2">
+                          <div className="rounded-circle bg-danger text-white p-2 d-flex align-items-center justify-content-center" style={{ width: '38px', height: '38px' }}>
+                            <i className="bi bi-shield-exclamation fs-5"></i>
+                          </div>
+                          <div>
+                            <h5 className="modal-title fw-bold text-danger mb-0">Confirm to Settled</h5>
+                            <span className="badge bg-danger text-white small">Step 2 of 2: Required Authorization</span>
+                          </div>
+                        </div>
+                        <button 
+                          type="button" 
+                          className="btn-close" 
+                          disabled={isSettling}
+                          onClick={() => setSettleModal(null)}
+                        ></button>
+                      </div>
+                      <div className="modal-body p-4">
+                        <div className="text-center mb-3">
+                          <div className="fs-5 fw-bold text-dark mb-1">
+                            Confirm to Settle {isMultiple ? `${settleInvoices.length} Invoices (${invoiceNumbersStr})` : `Invoice #${invoiceNumbersStr}`}?
+                          </div>
+                          <div className="text-danger fw-semibold small">
+                            Balance to Settle: ₹ {totalSettleBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </div>
+                        </div>
+
+                        <div className="alert alert-secondary py-2 px-3 small text-muted mb-3">
+                          <i className="bi bi-info-circle-fill text-primary me-2"></i>
+                          {isMultiple ? 'These invoices' : 'This invoice'} will be marked as <strong>CLOSED</strong> in the database and removed from Pending Payments without creating any voucher or ledger entry.
+                        </div>
+
+                        <div className="form-check p-3 bg-light rounded-3 border">
+                          <input 
+                            className="form-check-input ms-0 me-2" 
+                            type="checkbox" 
+                            id="confirmToSettleCheckbox"
+                            checked={settleModal.acknowledged}
+                            onChange={(e) => setSettleModal({ ...settleModal, acknowledged: e.target.checked })}
+                          />
+                          <label className="form-check-label fw-bold text-dark small" htmlFor="confirmToSettleCheckbox" style={{ cursor: 'pointer' }}>
+                            I confirm to mark {isMultiple ? `all ${settleInvoices.length} selected invoices (${invoiceNumbersStr})` : `Invoice #${invoiceNumbersStr}`} as Settled / Closed.
+                          </label>
+                        </div>
+                      </div>
+                      <div className="modal-footer border-top px-4 py-3 bg-light d-flex justify-content-between">
+                        <button 
+                          type="button" 
+                          className="btn btn-outline-secondary rounded-pill px-4" 
+                          disabled={isSettling}
+                          onClick={() => setSettleModal({ ...settleModal, step: 1 })}
+                        >
+                          <i className="bi bi-arrow-left me-1"></i>
+                          Back
+                        </button>
+                        <button 
+                          type="button" 
+                          className="btn btn-danger rounded-pill px-4 d-inline-flex align-items-center gap-2 shadow-sm"
+                          disabled={!settleModal.acknowledged || isSettling}
+                          onClick={() => handleConfirmSettle(settleInvoices)}
+                        >
+                          {isSettling ? (
+                            <>
+                              <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                              Settling Invoice{isMultiple ? 's' : ''}...
+                            </>
+                          ) : (
+                            <>
+                              <i className="bi bi-check2-circle"></i>
+                              Confirm to Settled
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
       </div>
       <style jsx>{`

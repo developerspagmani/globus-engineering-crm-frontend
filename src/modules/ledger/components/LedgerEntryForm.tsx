@@ -70,7 +70,27 @@ const LedgerEntryForm: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.customerId || !formData.amount) return;
+
+    if (!formData.customerId) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Party Required',
+        message: 'Please select a Customer or Vendor.'
+      });
+      return;
+    }
+
+    const amt = parseFloat(String(formData.amount || ''));
+    if (!formData.amount || isNaN(amt) || amt <= 0) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Enter Price Amount',
+        message: 'Please enter the transaction amount.'
+      });
+      return;
+    }
 
     try {
       setIsSubmitting(true);

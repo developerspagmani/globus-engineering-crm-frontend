@@ -90,6 +90,7 @@ const PurchaseBillDocument: React.FC<PurchaseBillDocumentProps> = ({ bill, compa
                         <div>GST No</div><div>: <strong>{bill.gstTin}</strong></div>
                      </>
                   )}
+                  <div>Payment</div><div>: <strong>{bill.paymentMode || 'Cash'} ({bill.status || 'PAID'})</strong></div>
                   <div style={{ alignSelf: 'start' }}>Address</div>
                   <div style={{ lineHeight: '1.2', display: 'flex', alignItems: 'flex-start' }}>
                     <span style={{ flexShrink: 0, marginRight: '2px' }}>:</span>
@@ -139,7 +140,14 @@ const PurchaseBillDocument: React.FC<PurchaseBillDocumentProps> = ({ bill, compa
                 {/* Data Row */}
                 <tr>
                   <td style={{ textAlign: 'center' }}>1</td>
-                  <td style={{ fontWeight: 'bold', paddingLeft: '6px' }}>{(bill.companyName || '-').toUpperCase()}</td>
+                  <td style={{ fontWeight: 'bold', paddingLeft: '6px' }}>
+                    {(bill.companyName || '-').toUpperCase()}
+                    {bill.description && (
+                      <div style={{ fontSize: '11px', fontWeight: 'normal', color: '#444' }}>
+                        {bill.description}
+                      </div>
+                    )}
+                  </td>
                   <td style={{ textAlign: 'center' }}>{bill.sac || '-'}</td>
                   <td style={{ textAlign: 'center' }}>{bill.qty ?? '-'}</td>
                   <td style={{ textAlign: 'right', paddingRight: '6px', fontFamily: 'Courier New, monospace' }}>

@@ -30,22 +30,24 @@ const VendorChallanFormatB: React.FC<FormatBProps> = ({ data, company, settings:
 
    const companyName = (() => {
       const n = settings.companyName || company?.name || '';
-      if (!n || n.includes('Machining') || n === 'Globus Engineering Tools') return 'GLOBUS ENGINEERING TOOLS';
+      if (!n) return 'GLOBUS ENGINEERING TOOLS';
+      if (n.toLowerCase().includes('wings')) return n.toUpperCase();
+      if (n.includes('Machining') || n === 'Globus Engineering Tools') return 'GLOBUS ENGINEERING TOOLS';
       return n.toUpperCase();
    })();
 
    const companyAddress = (() => {
-      const sub = settings.companySubHeader || company?.address || '';
-      if (!sub || sub.includes('Machining') || sub.includes('Quality')) {
+      const sub = settings.companySubHeader || settings.companyAddress || company?.address || '';
+      if (!sub) {
          return 'NO. 24, ANNAIYAPPAN STREET, S.S. NAGAR, NALLAMPALAYAM, GANAPATHY, COIMBATORE, Tamil Nadu, 641006';
       }
       return sub;
    })();
 
-   const gstNo = settings.gstNo || company?.gstin || '33AAIFG6568K1ZZ';
-   const panNo = company?.pan || 'AAIFG6568K';
-   const email = company?.email || '';
-   const website = company?.website || 'www.globusengineeringtools.com';
+   const gstNo = settings.gstNo || company?.gstin || (companyName.includes('WINGS') ? '' : '33AAIFG6568K1ZZ');
+   const panNo = settings.panNo || company?.pan || (companyName.includes('WINGS') ? '' : 'AAIFG6568K');
+   const email = company?.email || settings.emailId || '';
+   const website = company?.website || settings.website || (companyName.includes('WINGS') ? '' : 'www.globusengineeringtools.com');
    const phone = company?.phone || '';
 
    // Vendor (Bill To / Ship To = our company, we are sending to vendor)
@@ -240,9 +242,9 @@ const VendorChallanFormatB: React.FC<FormatBProps> = ({ data, company, settings:
 
             {/* Right Column: Authorised Signatory */}
             <div className="fmtb-sign-right-col" style={{ position: 'relative' }}>
-               {companyName.includes('GLOBUS') && (
+               {Boolean(settings.sealImage || company?.sealImage || (companyName.includes('GLOBUS') ? '/seal.png' : '')) && (
                   <img
-                     src="/seal.png"
+                     src={settings.sealImage || company?.sealImage || "/seal.png"}
                      alt="seal"
                      style={{ position: 'absolute', right: '50px', bottom: '15px', width: '70px', height: '70px', opacity: 0.55, zIndex: 1, transform: 'rotate(-5deg)' }}
                      onError={(e) => (e.target as any).style.display = 'none'}

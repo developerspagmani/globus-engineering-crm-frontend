@@ -124,7 +124,37 @@ const CompanyUserForm: React.FC<CompanyUserFormProps> = ({ initialData, mode }) 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
+    if (!formData.name || !String(formData.name).trim()) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'User Name Required',
+        message: 'Please enter the User Full Name.'
+      });
+      return;
+    }
+
+    if (!formData.email || !String(formData.email).trim()) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Email Required',
+        message: 'Please enter the user email address.'
+      });
+      return;
+    }
+
+    if (mode === 'create' && (!formData.password || !String(formData.password).trim())) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Password Required',
+        message: 'Please enter a password for the new user.'
+      });
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       // Generate legacy permissions from the new module permissions for compatibility

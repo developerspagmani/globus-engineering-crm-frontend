@@ -68,6 +68,15 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ initialData, mode }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.name || !formData.name.trim()) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Company Name Required',
+        message: 'Please enter the company / organization name.'
+      });
+      return;
+    }
 
     try {
       if (mode === 'create') {

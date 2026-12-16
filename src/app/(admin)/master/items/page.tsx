@@ -55,6 +55,27 @@ export default function ItemDetailsPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!formData.itemCode || !String(formData.itemCode).trim()) {
+      setStatusModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Item Code Required',
+        message: 'Please enter the Item Code.'
+      });
+      return;
+    }
+
+    if (!formData.itemName || !String(formData.itemName).trim()) {
+      setStatusModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Item Name Required',
+        message: 'Please enter the Item Name / Description.'
+      });
+      return;
+    }
+
     if (company?.id) {
       try {
         setIsSubmitting(true);
@@ -173,8 +194,9 @@ export default function ItemDetailsPage() {
     printWindow.document.write('<html><head><title>Item Details</title>');
     printWindow.document.write('<style>body { font-family: var(--font-inter), Inter, sans-serif; padding: 40px; color: #333; } .header { border-bottom: 2px solid #ea580c; padding-bottom: 20px; margin-bottom: 30px; } .label { font-weight: bold; color: #666; font-size: 0.8rem; text-transform: uppercase; margin-bottom: 4px; } .value { font-size: 1.1rem; margin-bottom: 20px; font-weight: 500; }</style>');
     printWindow.document.write('</head><body>');
+    const compHeader = company?.name || 'Globus Engineering CRM';
     printWindow.document.write('<div class="header">');
-    printWindow.document.write('<h1 style="margin: 0; color: #ea580c;">Globus Engineering CRM</h1>');
+    printWindow.document.write(`<h1 style="margin: 0; color: #ea580c;">${compHeader}</h1>`);
     printWindow.document.write('<p style="margin: 5px 0 0; color: #666;">Master Data - Item Entry</p>');
     printWindow.document.write('</div>');
     

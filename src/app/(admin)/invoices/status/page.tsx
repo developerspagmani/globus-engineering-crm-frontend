@@ -20,6 +20,7 @@ const InvoiceStatusPage = () => {
           </div>
         </div>
 
+        {/* PartyTypeToggle commented out - locked strictly to customer invoices */}
         <InvoiceStatus />
       </div>
     </div>

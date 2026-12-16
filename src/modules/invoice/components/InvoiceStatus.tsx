@@ -17,7 +17,8 @@ const InvoiceStatus = () => {
   const { company: activeCompany } = useSelector((state: RootState) => state.auth);
   const [activeTab, setActiveTab] = React.useState<'today' | 'yesterday' | 'week' | 'month' | 'all'>('all');
   const [searchTerm, setSearchTerm] = React.useState('');
-  const [partyType, setPartyType] = React.useState<'customer' | 'vendor'>('customer');
+  // Strictly lock partyType to customer
+  const partyType = 'customer';
   const [layoutModal, setLayoutModal] = React.useState<{
     isOpen: boolean;
     item: any | null;
@@ -61,6 +62,9 @@ const InvoiceStatus = () => {
   const filteredInvoices = uniqueInvoices.filter((inv: Invoice) => {
     // 0. Strict Company Filter - Matches the logic used in 'All Invoices' module
     if (activeCompany?.id && inv.company_id !== activeCompany.id) return false;
+
+    // Exclude vendor invoices - lock strictly to customer
+    if ((inv as any).partyType === 'vendor' || (inv as any).party_type === 'vendor') return false;
 
     // 1. Tab filtering
     let matchesTab = false;
@@ -142,7 +146,7 @@ const InvoiceStatus = () => {
         <div className="card-header bg-white border-0 py-3">
           <div className="d-flex align-items-center justify-content-between flex-wrap gap-3">
             <div className="d-flex gap-3 align-items-center flex-grow-1" style={{ maxWidth: '550px' }}>
-              <div className="filter-item-select" style={{ minWidth: '150px' }}>
+              {/* <div className="filter-item-select" style={{ minWidth: '150px' }}>
                 <PartyTypeToggle
                   partyType={partyType}
                   setPartyType={(type) => {
@@ -150,7 +154,7 @@ const InvoiceStatus = () => {
                     dispatch(setInvoicePage(1));
                   }}
                 />
-              </div>
+              </div> */}
               <div className="filter-item-search mb-0 flex-grow-1">
               <div className="search-group">
                 <span className="input-group-text">
@@ -310,7 +314,7 @@ const InvoiceStatus = () => {
                                   <li>
                                     <button 
                                       className="dropdown-item d-flex align-items-center gap-2 py-2 small" 
-                                      onClick={() => setLayoutModal({ isOpen: true, item: inv, defaultCopies: 'ORIGINAL,DUPLICATE', typeParam: 'WOP' })}
+                                      onClick={() => setLayoutModal({ isOpen: true, item: inv, defaultCopies: 'ORIGINAL,DUPLICATE,TRIPLICATE', typeParam: 'WOP' })}
                                     >
                                       <i className="bi bi-file-earmark-text text-danger"></i> WOP Print
                                     </button>

@@ -195,6 +195,7 @@ export interface LedgerEntry {
   balance: number;
   description: string;
   referenceNo: string; // Invoice number, PO number, or Payment ID
+  status?: string;
   createdAt: string;
 }
 
@@ -473,4 +474,7 @@ export interface PurchaseBill {
   company_id: string;
   vendorId?: string;
   customerId?: string;
+  description?: string;
+  paymentMode?: string;
+  status?: 'PAID' | 'UNPAID';
 }

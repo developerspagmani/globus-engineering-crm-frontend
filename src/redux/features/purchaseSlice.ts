@@ -13,6 +13,7 @@ export const fetchPurchaseBills = createAsyncThunk(
     invoiceNo?: string;
     dcNo?: string;
     gstTin?: string;
+    status?: string;
     fromDate?: string;
     toDate?: string;
     sortBy?: string;
@@ -28,6 +29,7 @@ export const fetchPurchaseBills = createAsyncThunk(
         invoiceNo, 
         dcNo, 
         gstTin, 
+        status,
         fromDate, 
         toDate, 
         sortBy, 
@@ -40,6 +42,7 @@ export const fetchPurchaseBills = createAsyncThunk(
       if (invoiceNo && invoiceNo !== 'all') url += `&invoiceNo=${encodeURIComponent(invoiceNo)}`;
       if (dcNo && dcNo !== 'all') url += `&dcNo=${encodeURIComponent(dcNo)}`;
       if (gstTin && gstTin !== 'all') url += `&gstTin=${encodeURIComponent(gstTin)}`;
+      if (status && status !== 'all') url += `&status=${encodeURIComponent(status)}`;
       if (fromDate) url += `&fromDate=${fromDate}`;
       if (toDate) url += `&toDate=${toDate}`;
       if (sortBy) url += `&sortBy=${sortBy}`;
@@ -103,6 +106,7 @@ interface PurchaseState {
     invoiceNo: string;
     dcNo: string;
     gstTin: string;
+    status: string;
     fromDate: string;
     toDate: string;
   };
@@ -138,6 +142,7 @@ const initialState: PurchaseState = {
     invoiceNo: 'all',
     dcNo: 'all',
     gstTin: 'all',
+    status: 'all',
     fromDate: '',
     toDate: '',
   },
@@ -189,6 +194,7 @@ const purchaseSlice = createSlice({
         invoiceNo: 'all',
         dcNo: 'all',
         gstTin: 'all',
+        status: 'all',
         fromDate: '',
         toDate: '',
       };

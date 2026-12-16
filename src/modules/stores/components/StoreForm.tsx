@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { RootState } from '@/redux/store';
 import { Store } from '@/types/modules';
 import { addStore, updateStore } from '@/redux/features/storeSlice';
+import StatusModal from '@/components/StatusModal';
 
 interface StoreFormProps {
   initialData?: Store;
@@ -46,9 +47,57 @@ const StoreForm: React.FC<StoreFormProps> = ({ initialData, mode }) => {
   };
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [statusModal, setStatusModal] = useState<{
+    isOpen: boolean;
+    type: 'success' | 'error' | 'warning';
+    title: string;
+    message: string;
+  }>({
+    isOpen: false,
+    type: 'error',
+    title: '',
+    message: ''
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.name?.trim()) {
+      setStatusModal({
+        isOpen: true,
+        type: 'warning',
+        title: 'Store Name Required',
+        message: 'Please enter the store or shop name.'
+      });
+      return;
+    }
+    if (!formData.ownerName?.trim()) {
+      setStatusModal({
+        isOpen: true,
+        type: 'warning',
+        title: 'Owner Name Required',
+        message: 'Please enter the store owner name.'
+      });
+      return;
+    }
+    if (!formData.phone?.trim()) {
+      setStatusModal({
+        isOpen: true,
+        type: 'warning',
+        title: 'Contact Phone Required',
+        message: 'Please enter the contact phone number.'
+      });
+      return;
+    }
+    if (!formData.area?.trim()) {
+      setStatusModal({
+        isOpen: true,
+        type: 'warning',
+        title: 'Area / Cluster Required',
+        message: 'Please enter the area or cluster location.'
+      });
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       // Map to backend snake_case if necessary
@@ -62,9 +111,22 @@ const StoreForm: React.FC<StoreFormProps> = ({ initialData, mode }) => {
       } else if (mode === 'edit' && initialData) {
         await (dispatch as any)(updateStore({ ...initialData, ...payload } as any));
       }
-      router.push('/stores');
-    } catch (err) {
-      // Handle error
+      setStatusModal({
+        isOpen: true,
+        type: 'success',
+        title: mode === 'create' ? 'Store Registered' : 'Store Updated',
+        message: `Store "${formData.name}" has been saved successfully.`
+      });
+      setTimeout(() => {
+        router.push('/stores');
+      }, 1000);
+    } catch (err: any) {
+      setStatusModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Save Failed',
+        message: err.message || 'We encountered an issue while saving the store details. Please try again.'
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -177,6 +239,14 @@ const StoreForm: React.FC<StoreFormProps> = ({ initialData, mode }) => {
           </div>
         </form>
       </div>
+
+      <StatusModal
+        isOpen={statusModal.isOpen}
+        onClose={() => setStatusModal(prev => ({ ...prev, isOpen: false }))}
+        type={statusModal.type}
+        title={statusModal.title}
+        message={statusModal.message}
+      />
     </div>
   );
 };

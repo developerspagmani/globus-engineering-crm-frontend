@@ -32,6 +32,7 @@ export default function PurchaseBillingPage() {
   const [invoiceNo, setInvoiceNo] = useState(filters.invoiceNo || 'all');
   const [dcNo, setDcNo] = useState(filters.dcNo || 'all');
   const [gstTin, setGstTin] = useState(filters.gstTin || 'all');
+  const [status, setStatus] = useState(filters.status || 'all');
   const [fromDate, setFromDate] = useState(filters.fromDate || '');
   const [toDate, setToDate] = useState(filters.toDate || '');
 
@@ -81,6 +82,7 @@ export default function PurchaseBillingPage() {
     setInvoiceNo(filters.invoiceNo || 'all');
     setDcNo(filters.dcNo || 'all');
     setGstTin(filters.gstTin || 'all');
+    setStatus(filters.status || 'all');
     setFromDate(filters.fromDate || '');
     setToDate(filters.toDate || '');
   }, [filters]);
@@ -97,6 +99,7 @@ export default function PurchaseBillingPage() {
         invoiceNo: filters.invoiceNo,
         dcNo: filters.dcNo,
         gstTin: filters.gstTin,
+        status: filters.status,
         fromDate: filters.fromDate,
         toDate: filters.toDate,
         sortBy: sorting.sortBy,
@@ -217,6 +220,7 @@ export default function PurchaseBillingPage() {
       invoiceNo,
       dcNo,
       gstTin,
+      status,
       fromDate,
       toDate
     }));
@@ -228,6 +232,7 @@ export default function PurchaseBillingPage() {
     setInvoiceNo('all');
     setDcNo('all');
     setGstTin('all');
+    setStatus('all');
     setFromDate('');
     setToDate('');
     dispatch(resetPurchaseState());
@@ -265,6 +270,7 @@ export default function PurchaseBillingPage() {
     if (filters.invoiceNo && filters.invoiceNo !== 'all') url += `&invoiceNo=${encodeURIComponent(filters.invoiceNo)}`;
     if (filters.dcNo && filters.dcNo !== 'all') url += `&dcNo=${encodeURIComponent(filters.dcNo)}`;
     if (filters.gstTin && filters.gstTin !== 'all') url += `&gstTin=${encodeURIComponent(filters.gstTin)}`;
+    if (filters.status && filters.status !== 'all') url += `&status=${encodeURIComponent(filters.status)}`;
     if (filters.fromDate) url += `&fromDate=${filters.fromDate}`;
     if (filters.toDate) url += `&toDate=${filters.toDate}`;
     if (sorting.sortBy) url += `&sortBy=${sorting.sortBy}`;
@@ -306,6 +312,9 @@ export default function PurchaseBillingPage() {
               headers={{
                 receivedDate: 'Received Date',
                 companyName: 'Company Name',
+                description: 'Description / Purpose',
+                paymentMode: 'Payment Mode',
+                status: 'Status',
                 gstTin: 'GST TIN',
                 dcNo: 'D.C No',
                 invoiceNo: 'Invoice No',
@@ -390,7 +399,7 @@ export default function PurchaseBillingPage() {
                 <p className="text-muted x-small mb-0">Search specifically by Company, Invoice, Challan, or GSTIN</p>
               </div>
             </div>
-            {(filters.companyName !== 'all' || filters.invoiceNo !== 'all' || filters.dcNo !== 'all' || filters.gstTin !== 'all' || filters.search || filters.fromDate || filters.toDate) && (
+            {(filters.companyName !== 'all' || filters.invoiceNo !== 'all' || filters.dcNo !== 'all' || filters.gstTin !== 'all' || filters.status !== 'all' || filters.search || filters.fromDate || filters.toDate) && (
               <button
                 type="button"
                 onClick={handleResetFilters}
@@ -405,16 +414,16 @@ export default function PurchaseBillingPage() {
           <form onSubmit={handleApplyFilters}>
             {/* Row 1: Separate Dropdown Inputs with Search Option */}
             <div className="row g-3 mb-3">
-              {/* Search by Company */}
+              {/* Search by Vendor / Shop Name */}
               <div className="col-12 col-sm-6 col-lg-3">
                 <label className="form-label text-muted x-small fw-bold text-uppercase mb-1">
-                  Search by Company
+                  Vendor / Shop / Supplier
                 </label>
                 <SearchableSelect
                   options={companyOptions}
                   value={companyName}
                   onChange={handleCompanySelect}
-                  placeholder="All Companies"
+                  placeholder="All Vendors / Shops"
                   className="w-100"
                 />
               </div>
@@ -464,7 +473,25 @@ export default function PurchaseBillingPage() {
 
             {/* Row 2: Secondary Dates, Keyword Search & Actions */}
             <div className="row g-3 align-items-end pt-1">
-              <div className="col-12 col-md-4">
+              {/* Payment Status Filter */}
+              <div className="col-12 col-sm-6 col-md-2">
+                <label className="form-label text-muted x-small fw-bold text-uppercase mb-1">Status</label>
+                <select
+                  className="form-select rounded-3 border-light-subtle shadow-none py-2"
+                  value={status}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setStatus(val);
+                    dispatch(setPurchaseFilters({ status: val }));
+                  }}
+                >
+                  <option value="all">All Status</option>
+                  <option value="PAID">PAID</option>
+                  <option value="UNPAID">UNPAID</option>
+                </select>
+              </div>
+
+              <div className="col-12 col-md-3">
                 <label className="form-label text-muted x-small fw-bold text-uppercase mb-1">Keyword Search</label>
                 <div className="input-group">
                   <span className="input-group-text bg-light border-light-subtle text-muted">
@@ -480,7 +507,7 @@ export default function PurchaseBillingPage() {
                 </div>
               </div>
 
-              <div className="col-12 col-sm-6 col-md-3">
+              <div className="col-12 col-sm-6 col-md-2">
                 <label className="form-label text-muted x-small fw-bold text-uppercase mb-1">From Date</label>
                 <div className="input-group">
                   <input
@@ -503,7 +530,7 @@ export default function PurchaseBillingPage() {
                 </div>
               </div>
 
-              <div className="col-12 col-sm-6 col-md-3">
+              <div className="col-12 col-sm-6 col-md-2">
                 <label className="form-label text-muted x-small fw-bold text-uppercase mb-1">To Date</label>
                 <div className="input-group">
                   <input
@@ -526,7 +553,7 @@ export default function PurchaseBillingPage() {
                 </div>
               </div>
 
-              <div className="col-12 col-md-2 d-flex gap-2">
+              <div className="col-12 col-md-3 d-flex gap-2">
                 <button type="submit" className="btn btn-primary rounded-3 w-100 py-2 btn-page-action shadow-none">
                   Apply
                 </button>

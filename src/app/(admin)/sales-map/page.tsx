@@ -222,7 +222,7 @@ const SalesMapPage = () => {
                             <i className="bi bi-geo-alt-fill fs-1" style={{ color: 'var(--accent-color)' }}></i>
                         </div>
                     </div>
-                    <h2 className="h5 fw-black text-capitalize tracking-widest mb-2">Globus Engineering</h2>
+                    <h2 className="h5 fw-black text-capitalize tracking-widest mb-2">{activeCompany?.name || 'Globus Engineering'}</h2>
                     <div className="d-flex align-items-center gap-2">
                         <div className="spinner-grow spinner-grow-sm text-primary" role="status"></div>
                         <span className="small fw-bold text-muted text-capitalize tracking-wider">Syncing Map & Territory Data...</span>

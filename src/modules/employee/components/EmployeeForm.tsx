@@ -74,6 +74,27 @@ const EmployeeForm: React.FC<EmployeeFormProps> = ({ initialData, mode }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!formData.name || !String(formData.name).trim()) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Employee Name Required',
+        message: 'Please enter the Employee Name.'
+      });
+      return;
+    }
+
+    if (!formData.employeeId || !String(formData.employeeId).trim()) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Employee ID Required',
+        message: 'Please enter the Employee ID / Code.'
+      });
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       if (mode === 'create') {

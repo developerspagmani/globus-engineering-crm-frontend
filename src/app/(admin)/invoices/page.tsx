@@ -30,7 +30,6 @@ export default function InvoiceHistoryPage() {
     
     const qSearch = searchParams.get('search');
     const qStatus = searchParams.get('status');
-    const qPartyType = searchParams.get('partyType');
     const qFromDate = searchParams.get('fromDate');
     const qToDate = searchParams.get('toDate');
     const qProcess = searchParams.get('process');
@@ -42,7 +41,8 @@ export default function InvoiceHistoryPage() {
     const initialFilters: any = {};
     if (qSearch !== null && qSearch !== '') initialFilters.search = qSearch;
     if (qStatus !== null && qStatus !== '') initialFilters.status = qStatus;
-    if (qPartyType !== null && qPartyType !== '') initialFilters.partyType = qPartyType;
+    // Strictly lock partyType to customer
+    initialFilters.partyType = 'customer';
     if (qFromDate !== null && qFromDate !== '') initialFilters.fromDate = qFromDate;
     if (qToDate !== null && qToDate !== '') initialFilters.toDate = qToDate;
     if (qProcess !== null && qProcess !== '') initialFilters.process = qProcess;
@@ -90,9 +90,8 @@ export default function InvoiceHistoryPage() {
       if (filters.status && filters.status !== 'all') {
         params.set('status', filters.status);
       }
-      if (filters.partyType && filters.partyType !== 'all') {
-        params.set('partyType', filters.partyType);
-      }
+      // Strictly lock partyType to customer in URL parameters
+      params.set('partyType', 'customer');
       if (filters.fromDate) {
         params.set('fromDate', filters.fromDate);
       }
@@ -166,10 +165,21 @@ export default function InvoiceHistoryPage() {
           </div>
           <div className="d-flex align-items-center gap-3">
             <ExportExcel 
-              data={filteredInvoices} 
+              data={filteredInvoices.filter((inv: any) => {
+                const currentTab = searchParams.get('tab');
+                if (currentTab === 'WOP_LIST') return true;
+                const bt = String(inv.billType || inv.bill_type || inv.type || '').toLowerCase().trim();
+                return bt !== 'without process' && bt !== 'without_process' && bt !== 'wop';
+              })} 
               fetchData={async () => {
                 const api = (await import('@/lib/axios')).default;
                 const { mapInvoice } = await import('@/redux/features/invoiceSlice');
+                const currentTab = searchParams.get('tab');
+                const exportType =
+                  currentTab === 'INVOICELIST' ? 'WP' :
+                  currentTab === 'BOTH_LIST' ? 'BOTH' :
+                  currentTab === 'WOP_LIST' ? 'WOP' :
+                  'WP,BOTH';
                 const params = new URLSearchParams({
                   company_id: activeCompany?.id || '',
                   limit: '100000',
@@ -177,14 +187,21 @@ export default function InvoiceHistoryPage() {
                   status: filters.status || 'all',
                   fromDate: filters.fromDate || '',
                   toDate: filters.toDate || '',
-                  partyType: filters.partyType || 'all',
+                  partyType: 'customer',
                   process: filters.process || 'all',
+                  type: exportType,
                   ...(filters.customerId && filters.customerId !== 'all' ? { customer_id: filters.customerId } : {})
                 });
                 const response = await api.get(`/invoices?${params.toString()}`);
-                return (response.data.items || []).map((raw: any) => {
+                return (response.data.items || [])
+                  .filter((raw: any) => {
+                    if (currentTab === 'WOP_LIST') return true;
+                    const bt = String(raw.bill_type || raw.billType || raw.type || '').toLowerCase().trim();
+                    return bt !== 'without_process' && bt !== 'without process' && bt !== 'wop';
+                  })
+                  .map((raw: any) => {
                   const inv = mapInvoice(raw);
-                  const qty = inv.items.reduce((acc, it) => acc + (it.quantity || 0) + (it.wopQty || 0), 0);
+                  const qty = inv.items.reduce((acc, it) => acc + (it.quantity || 0), 0);
                   const sac = (inv.items[0] as any)?.hsnCode || '';
                   const taxableAmount = inv.subTotal || 0;
                   const cgst = parseFloat(String(inv.gst1 || '0').replace(/[^\d.]/g, '')) || 0;

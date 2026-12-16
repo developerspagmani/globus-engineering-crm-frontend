@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { RootState } from '@/redux/store';
@@ -99,6 +99,8 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
    const [isComponentMounted, setIsComponentMounted] = useState(false);
    const [sequenceLoading, setSequenceLoading] = useState(false);
    const [inwardInitLoading, setInwardInitLoading] = useState(!!inwardId);
+   const editInitializedRef = useRef<string | null>(null);
+   const inwardPopulatedRef = useRef<string | null>(null);
 
 
 
@@ -106,7 +108,7 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
       if (company?.id) {
          (dispatch as any)(fetchItems({ company_id: company.id, limit: 1000 }));
          (dispatch as any)(fetchProcesses({ company_id: company.id, limit: 1000 }));
-         (dispatch as any)(fetchPriceFixings({ company_id: company.id, limit: 1000 }));
+         (dispatch as any)(fetchPriceFixings({ company_id: company.id, limit: 10000 }));
          (dispatch as any)(fetchCustomers({ company_id: company.id, limit: 1000 }));
          (dispatch as any)(fetchVendors({ company_id: company.id, limit: 1000 }));
 
@@ -143,12 +145,19 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
    const findPrice = (compId: string, custId: string, itemName: string, procName: string) => {
       if (!custId || !itemName) return null;
 
-      const pf = priceFixings.find(pf => {
-         const matchCust = String(pf.customerId) === String(custId);
-         const matchItem = String(pf.itemName).toLowerCase() === String(itemName).toLowerCase();
-         const matchProc = !procName || String(pf.processName).toLowerCase() === String(procName).toLowerCase();
+      const cleanItem = String(itemName).toLowerCase().trim();
+      const cleanProc = procName ? String(procName).toLowerCase().trim() : '';
 
-         return matchCust && matchItem && (procName ? matchProc : true);
+      const pf = priceFixings.find(pf => {
+         if (compId && pf.company_id && String(pf.company_id).toLowerCase() !== String(compId).toLowerCase()) {
+            return false;
+         }
+         const matchCust = String(pf.customerId) === String(custId);
+         const matchItem = String(pf.itemName || '').toLowerCase().trim() === cleanItem;
+         const pfProc = String(pf.processName || '').toLowerCase().trim();
+         const matchProc = cleanProc ? pfProc === cleanProc : true;
+
+         return matchCust && matchItem && matchProc;
       });
 
       return pf || null;
@@ -166,6 +175,12 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
 
    useEffect(() => {
       if (initialData) {
+         if (mode === 'edit' && editInitializedRef.current === String(initialData.id)) {
+            return;
+         }
+         if (mode === 'edit') {
+            editInitializedRef.current = String(initialData.id);
+         }
          const cleanVal = (val: any): string => {
             if (val === null || val === undefined) return '';
             const s = String(val).trim();
@@ -241,7 +256,7 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
             discount: initialData.discount || 0,
             inwardId: initialData.inwardId || (initialData as any).inward_id || undefined,
             dueDate: initialData.dueDate || (initialData as any).due_date ? new Date(initialData.dueDate || (initialData as any).due_date).toISOString().split('T')[0] : '',
-            items: (initialData.items || []).map((it: any) => {
+            items: (initialData.items || []).map((it: any, idx: number) => {
                const isWop = String(initialData.billType || (initialData as any).bill_type || '').toLowerCase().includes('without');
                const qty = isWop ? 0 : (Number(it.quantity ?? it.qty ?? 0) || 0);
                const wop = Number(it.wopQty ?? it.wop_qty ?? 0) || 0;
@@ -251,12 +266,15 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
                const tax = Number((amount * (rate / 100)).toFixed(2));
                return {
                   ...it,
+                  id: it.id || `edit_item_${idx}_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+                  inwardItemIndex: it.inwardItemIndex !== undefined ? it.inwardItemIndex : idx,
                   quantity: qty,
                   wopQty: wop,
                   unitPrice: price,
                   amount,
                   tax,
-                  total: Number((amount + tax).toFixed(2))
+                  total: Number((amount + tax).toFixed(2)),
+                  fromInward: !!(initialData.inwardId || (initialData as any).inward_id)
                };
             })
          };
@@ -271,11 +289,13 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
                      const fetchedInvoice = data.items[0];
                      if (fetchedInvoice.items) {
                          setFormData((prev: any) => {
-                             const updatedItems = prev.items.map((item: any) => {
-                                 const matched = fetchedInvoice.items.find((fi: any) => 
-                                     String(fi.description || fi.item_name || '').toLowerCase().trim() === 
-                                     String(item.description || item.item_name || '').toLowerCase().trim()
-                                 );
+                             const updatedItems = prev.items.map((item: any, idx: number) => {
+                                 let matched = fetchedInvoice.items[idx];
+                                 if (!matched || String(matched.id) !== String(item.id)) {
+                                    matched = fetchedInvoice.items.find((fi: any, fIdx: number) => 
+                                        String(fi.id) === String(item.id) || fIdx === idx
+                                    );
+                                 }
                                  return matched && matched.maxQty !== undefined ? { ...item, maxQty: matched.maxQty } : item;
                              });
                              return { ...prev, items: updatedItems };
@@ -351,7 +371,8 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
                      const tax = amount * (prev.taxRate / 100);
 
                      return {
-                        id: idx.toString(),
+                        id: `inw_${idx}_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+                        inwardItemIndex: idx,
                         description: item.item_name || item.description || '',
                         process: item.process || '',
                         quantity: isWop ? 0 : qty,
@@ -361,7 +382,8 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
                         priceFixingId: pf ? pf.id : undefined,
                         amount: amount,
                         tax: tax,
-                        total: amount + tax
+                        total: amount + tax,
+                        fromInward: true
                      };
                   })
                   .filter((item: any) => item.quantity > 0 || item.wopQty > 0)
@@ -429,31 +451,72 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
    };
 
    useEffect(() => {
-      if (inwardId && customers.length > 0) {
-         // Prioritize fetching live balance directly from server
+      if (mode === 'create' && inwardId) {
+         if (inwardPopulatedRef.current === inwardId) {
+            setInwardInitLoading(false);
+            return;
+         }
+
+         // Immediate cache populate if already present in store
+         const cachedInward = inwards.find(i => String(i.id) === String(inwardId));
+         if (cachedInward && !inwardPopulatedRef.current) {
+            inwardPopulatedRef.current = inwardId;
+            populateFromInward(cachedInward);
+            setInwardInitLoading(false);
+            const isVendorInward = !!(cachedInward as any).vendorId || !!(cachedInward as any).vendor_id || cachedInward.partyType === 'vendor';
+            fetchPendingForCustomer((cachedInward as any).customerId || (cachedInward as any).customer_id || (cachedInward as any).vendorId || (cachedInward as any).vendor_id || '', isVendorInward);
+         }
+
+         // Fetch fresh live balance directly from server immediately without waiting for other lists
          api.get(`/inward/${inwardId}`)
             .then((res: any) => {
                const entry = res.data;
                if (entry) {
+                  inwardPopulatedRef.current = inwardId;
                   populateFromInward(entry);
-                  const isVendorInward = !!(entry as any).vendorId || !!(entry as any).vendor_id;
+                  const isVendorInward = !!(entry as any).vendorId || !!(entry as any).vendor_id || entry.partyType === 'vendor';
                   fetchPendingForCustomer((entry as any).customerId || (entry as any).customer_id || (entry as any).vendorId || (entry as any).vendor_id || '', isVendorInward);
                }
             })
             .catch((err: any) => {
                console.error('Failed to fetch live inward by id, falling back to store', err);
-               const inward = inwards.find(i => i.id === inwardId);
-               if (inward) {
-                  populateFromInward(inward);
-                  const isVendorInward = !!(inward as any).vendorId || !!(inward as any).vendor_id;
-                  fetchPendingForCustomer((inward as any).customerId || (inward as any).customer_id || (inward as any).vendorId || (inward as any).vendor_id || '', isVendorInward);
+               if (!inwardPopulatedRef.current) {
+                  const inward = inwards.find(i => String(i.id) === String(inwardId));
+                  if (inward) {
+                     inwardPopulatedRef.current = inwardId;
+                     populateFromInward(inward);
+                     const isVendorInward = !!(inward as any).vendorId || !!(inward as any).vendor_id || inward.partyType === 'vendor';
+                     fetchPendingForCustomer((inward as any).customerId || (inward as any).customer_id || (inward as any).vendorId || (inward as any).vendor_id || '', isVendorInward);
+                  }
                }
             })
             .finally(() => setInwardInitLoading(false));
       } else if (!inwardId) {
          setInwardInitLoading(false);
       }
-   }, [inwardId, priceFixings, customers]);
+   }, [inwardId, mode]);
+
+   // Asynchronously enrich party address/gstin once customers or vendors finish loading
+   useEffect(() => {
+      if (formData.customerId && (!formData.address || !formData.gstin)) {
+         const partyId = String(formData.customerId);
+         const party = vendors.find(v => String(v.id) === partyId) || customers.find(c => String(c.id) === partyId);
+         if (party) {
+            const isVendor = !!vendors.find(v => String(v.id) === partyId);
+            const formattedAddress = isVendor 
+               ? [(party as any)?.address || (party as any)?.street1, (party as any)?.street2, (party as any)?.city, (party as any)?.state, (party as any)?.pinCode ?? (party as any)?.pin_code].filter(Boolean).join(', ')
+               : [(party as any)?.street1, (party as any)?.street2, (party as any)?.city, (party as any)?.state, (party as any)?.pinCode ?? (party as any)?.pin_code].filter(Boolean).join(', ');
+            setFormData((prev: any) => ({
+               ...prev,
+               customerName: prev.customerName || (party as any).name || (party as any).company,
+               address: prev.address || formattedAddress,
+               gstin: prev.gstin || (party as any).gst || (party as any).gstin,
+               state: prev.state || (party as any).state,
+               stateCode: prev.stateCode || (party as any).stateCode || (party as any).state_code,
+            }));
+         }
+      }
+   }, [customers.length, vendors.length, formData.customerId]);
 
    useEffect(() => {
       const isWop = formData.billType === 'Without Process' || String(formData.billType).toLowerCase().includes('without');
@@ -523,11 +586,49 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
       }
    }, [formData.billType, formData.taxRate]);
 
+   // Auto-populate item prices when priceFixings finishes loading or updates
+   useEffect(() => {
+      if (priceFixings.length > 0 && formData.customerId && formData.items?.length > 0) {
+         setFormData((prev: any) => {
+            let hasPriceUpdate = false;
+            const isWop = prev.billType === 'Without Process' || String(prev.billType).toLowerCase().includes('without');
+            const rate = Number(prev.taxRate) || 18;
+
+            const updatedItems = (prev.items || []).map((item: any) => {
+               if (item.description && (!item.unitPrice || Number(item.unitPrice) === 0)) {
+                  const pf = findPrice(prev.company_id, prev.customerId, item.description, item.process);
+                  if (pf && pf.price > 0) {
+                     hasPriceUpdate = true;
+                     const qty = isWop ? 0 : (Number(item.quantity) || 0);
+                     const price = Number(pf.price);
+                     const amount = Number((qty * price).toFixed(2));
+                     const tax = Number((amount * (rate / 100)).toFixed(2));
+                     return {
+                        ...item,
+                        unitPrice: price,
+                        priceFixingId: pf.id,
+                        amount,
+                        tax,
+                        total: Number((amount + tax).toFixed(2))
+                     };
+                  }
+               }
+               return item;
+            });
+
+            if (hasPriceUpdate) {
+               return { ...prev, items: updatedItems };
+            }
+            return prev;
+         });
+      }
+   }, [priceFixings.length, formData.customerId]);
+
    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
       const { name, value } = e.target;
       if (name === 'customerId') {
-         const customer = customers.find(c => c.id === value);
-         const vendor = vendors.find(v => v.id === value);
+         const customer = customers.find(c => String(c.id) === String(value));
+         const vendor = vendors.find(v => String(v.id) === String(value));
          const entity = customer || vendor;
          const entityAddress = entity ? [
             (entity as any)?.street1 || (entity as any)?.address,
@@ -537,22 +638,48 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
             (entity as any)?.pinCode ?? (entity as any)?.pin_code
          ].filter(Boolean).join(', ') : '';
 
-         setFormData((prev: any) => ({
-            ...prev,
-            [name]: value,
-            customerName: entity?.name || (entity as any)?.company || '',
-            address: entityAddress || (entity as any)?.address || (entity as any)?.street1 || '',
-            shippingName: (entity as any)?.shippingName || (entity as any)?.shipping_name || '',
-            shippingAddress: (entity as any)?.shippingAddress || (entity as any)?.shipping_address || '',
-            shippingState: (entity as any)?.shippingState || (entity as any)?.shipping_state || '',
-            shippingGstin: (entity as any)?.shippingGstin || (entity as any)?.shipping_gstin || '',
-            gstin: entity?.gst || (entity as any)?.gstin || '',
-            state: entity?.state || '',
-            stateCode: (entity as any)?.stateCode || (entity as any)?.state_code || '',
-            inwardId: undefined
-         }));
+         setFormData((prev: any) => {
+            const isWop = prev.billType === 'Without Process' || String(prev.billType).toLowerCase().includes('without');
+            const rate = Number(prev.taxRate) || 18;
+            const updatedItems = (prev.items || []).map((it: any) => {
+               if (it.description) {
+                  const pf = findPrice(prev.company_id, String(value), it.description, it.process);
+                  if (pf && pf.price > 0) {
+                     const qty = isWop ? 0 : (Number(it.quantity) || 0);
+                     const price = Number(pf.price);
+                     const amount = Number((qty * price).toFixed(2));
+                     const tax = Number((amount * (rate / 100)).toFixed(2));
+                     return {
+                        ...it,
+                        unitPrice: price,
+                        priceFixingId: pf.id,
+                        amount,
+                        tax,
+                        total: Number((amount + tax).toFixed(2))
+                     };
+                  }
+               }
+               return it;
+            });
 
-         fetchPendingForCustomer(value, !!vendors.find(v => v.id === value));
+            return {
+               ...prev,
+               [name]: value,
+               customerName: entity?.name || (entity as any)?.company || '',
+               address: entityAddress || (entity as any)?.address || (entity as any)?.street1 || '',
+               shippingName: (entity as any)?.shippingName || (entity as any)?.shipping_name || '',
+               shippingAddress: (entity as any)?.shippingAddress || (entity as any)?.shipping_address || '',
+               shippingState: (entity as any)?.shippingState || (entity as any)?.shipping_state || '',
+               shippingGstin: (entity as any)?.shippingGstin || (entity as any)?.shipping_gstin || '',
+               gstin: entity?.gst || (entity as any)?.gstin || '',
+               state: entity?.state || '',
+               stateCode: (entity as any)?.stateCode || (entity as any)?.state_code || '',
+               inwardId: undefined,
+               items: updatedItems
+            };
+         });
+
+         fetchPendingForCustomer(value, !!vendors.find(v => String(v.id) === String(value)));
       } else {
          let updates: any = { [name]: value };
          if (name === 'poNo') updates.po_no = value;
@@ -693,21 +820,99 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
    const handleSubmit = async (e: React.FormEvent | React.MouseEvent) => {
       e.preventDefault();
       if (loading) return;
-      
+
+      // 1. Validate Customer
+      if (!formData.customerId || !String(formData.customerId).trim()) {
+         setModal({
+            isOpen: true,
+            type: 'error',
+            title: 'Customer Required',
+            message: 'Please select a Customer before submitting the invoice.'
+         });
+         return;
+      }
+
+      // 2. Validate Items existence
+      if (!formData.items || formData.items.length === 0) {
+         setModal({
+            isOpen: true,
+            type: 'error',
+            title: 'No Items Added',
+            message: 'Please add at least one line item to the invoice.'
+         });
+         return;
+      }
+
+      const isWop = formData.billType === 'Without Process' || String(formData.billType).toLowerCase().includes('without');
+
+      // 3. Validate Line Items: Quantity and Price Amount
+      for (let i = 0; i < formData.items.length; i++) {
+         const item = formData.items[i];
+         const itemDesc = item.description || item.item_name || `Row #${i + 1}`;
+         const qty = isWop ? (Number(item.wopQty) || Number(item.quantity) || 0) : (Number(item.quantity) || 0);
+
+         if (qty <= 0) {
+            setModal({
+               isOpen: true,
+               type: 'error',
+               title: 'Quantity Required',
+               message: `Please enter the quantity for item "${itemDesc}".`
+            });
+            return;
+         }
+
+         if (!isWop) {
+            const price = Number(item.unitPrice || 0);
+            if (price <= 0) {
+               setModal({
+                  isOpen: true,
+                  type: 'error',
+                  title: 'Enter Price Amount',
+                  message: `Please enter the price amount for item "${itemDesc}".`
+               });
+               return;
+            }
+         }
+      }
+
+      // 4. Validate Invoice Number
+      if (!formData.invoiceNumber || !String(formData.invoiceNumber).trim()) {
+         setModal({
+            isOpen: true,
+            type: 'error',
+            title: 'Invoice Number Required',
+            message: 'Please enter the Invoice Number.'
+         });
+         return;
+      }
 
       try {
          setLoading(true);
 
          // Validation Check for maxQty
          if (formData.inwardId) {
+            const itemSums = new Map<string, { sum: number; desc: string; proc: string; maxQty: number }>();
             for (const item of formData.items) {
-               const sum = (Number(item.quantity) || 0) + (Number(item.wopQty) || 0);
-               if (item.maxQty !== undefined && sum > item.maxQty) {
+               const d = String(item.description || item.item_name || '').toLowerCase().trim();
+               const p = String(item.process || '').toLowerCase().trim();
+               const k = `${d}::${p}`;
+               const itemQty = (Number(item.quantity) || 0) + (Number(item.wopQty) || 0);
+               const existing = itemSums.get(k) || { sum: 0, desc: item.description || d, proc: item.process || p, maxQty: 0 };
+               existing.sum += itemQty;
+               if (item.maxQty !== undefined) {
+                  existing.maxQty += (Number(item.maxQty) || 0);
+               }
+               itemSums.set(k, existing);
+            }
+
+            for (const entry of Array.from(itemSums.values())) {
+               if (entry.maxQty > 0 && entry.sum > entry.maxQty + 0.5) {
+                  const displayName = entry.proc ? `${entry.desc} (${entry.proc})` : entry.desc;
                   setModal({
                      isOpen: true,
                      type: 'error',
                      title: 'Quantity Exceeded',
-                     message: `WP and WOP quantity for item "${item.description}" (${sum}) exceeds the maximum available balance (${item.maxQty}).`
+                     message: `Total quantity for item "${displayName}" (${entry.sum}) exceeds the maximum available balance (${entry.maxQty}).`
                   });
                   setLoading(false);
                   return;
@@ -813,6 +1018,9 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
                }
             }
 
+            // Immediately refresh price fixings store so next invoice uses the latest prices
+            (dispatch as any)(fetchPriceFixings({ company_id: formData.company_id || company?.id, limit: 10000 }));
+
             setModal({
                isOpen: true,
                type: 'success',
@@ -876,6 +1084,9 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
                }
             }
 
+            // Immediately refresh price fixings store so next invoice uses the latest prices
+            (dispatch as any)(fetchPriceFixings({ company_id: formData.company_id || company?.id, limit: 10000 }));
+
             setModal({
                isOpen: true,
                type: 'success',
@@ -885,11 +1096,16 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
          }
 
       } catch (error: any) {
+         const serverMsg = error?.response?.data?.message || error?.response?.data?.error || error?.message;
+         let displayMsg = serverMsg;
+         if (!displayMsg || displayMsg === 'Something went wrong.') {
+            displayMsg = 'Failed to save invoice. Please ensure all item prices and quantities are filled in properly.';
+         }
          setModal({
             isOpen: true,
             type: 'error',
-            title: 'Error',
-            message: error.message || 'Something went wrong.'
+            title: 'Invoice Submission Error',
+            message: displayMsg
          });
       } finally {
          setLoading(false);
@@ -913,11 +1129,8 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
    }, [masterProcesses]);
 
    const isPageLoading = !isComponentMounted || 
-                         customersLoading || 
-                         vendorsLoading ||
-                         masterLoading || 
-                         sequenceLoading || 
-                         inwardInitLoading;
+                         (mode === 'edit' && !initialData) ||
+                         (mode === 'create' && !!inwardId && inwardInitLoading);
 
    if (isPageLoading) {
       return (
@@ -1416,7 +1629,7 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
                                         value={item.description}
                                         onChange={val => handleItemChange(index, 'description', val)}
                                         placeholder="Select Item"
-                                        disabled={!!formData.inwardId}
+                                        disabled={!!formData.inwardId && !!item.fromInward}
                                      />
                                   </td>
                                   <td className="py-3">
@@ -1430,7 +1643,7 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
                                         value={String(item.process || '')}
                                         onChange={val => handleItemChange(index, 'process', val)}
                                         placeholder="Select Process"
-                                        disabled={!!formData.inwardId}
+                                        disabled={!!formData.inwardId && !!item.fromInward}
                                      />
                                   </td>
                                   <td className="py-3 text-center">

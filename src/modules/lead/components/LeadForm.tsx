@@ -40,7 +40,7 @@ const LeadForm: React.FC<LeadFormProps> = ({ initialData, mode }) => {
     source: 'Web',
     status: 'new',
     agentId: user?.id || '',
-    company_id: user?.company_id || 'comp_globus',
+    company_id: user?.company_id || '',
     notes: '',
     assignedArea: '',
     next_visit_date: '',
@@ -92,6 +92,17 @@ const LeadForm: React.FC<LeadFormProps> = ({ initialData, mode }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!formData.name && !formData.company) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Lead Name Required',
+        message: 'Please enter the Contact Person or Company Name.'
+      });
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       const payload = {

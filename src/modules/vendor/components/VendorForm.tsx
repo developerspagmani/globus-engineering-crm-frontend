@@ -129,6 +129,17 @@ const VendorForm: React.FC<VendorFormProps> = ({ initialData, mode }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!formData.name && !formData.company) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Vendor Name Required',
+        message: 'Please enter the Vendor Name or Company Name.'
+      });
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       const finalData = { ...formData };
@@ -209,7 +220,7 @@ const VendorForm: React.FC<VendorFormProps> = ({ initialData, mode }) => {
       cst: 'CST-33-9911',
       paymentTerms: 'Net 30 Days',
       // Respect current selection for Super Admin
-      company_id: prev.company_id || user?.company_id || 'comp_globus'
+      company_id: prev.company_id || user?.company_id || ''
     }));
   };
 

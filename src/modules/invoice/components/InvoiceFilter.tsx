@@ -22,8 +22,9 @@ const InvoiceFilter: React.FC = () => {
   const activeTab = searchParams.get('tab') || 'ADD_INVOICE';
   const isInvoiceSelectionTab = activeTab === 'ADD_INVOICE';
 
-  const partyType = (filters as any).partyType || 'customer';
-  const isVendor = partyType === 'vendor';
+  // Strictly lock to customer so only customer sales invoices are shown
+  const partyType = 'customer';
+  const isVendor = false;
 
   useEffect(() => {
     if (activeCompanyId) {
@@ -110,12 +111,12 @@ const InvoiceFilter: React.FC = () => {
           {/* Left Side: Party Type Toggle & General Invoice/DC/PO Search */}
           <div className="col-12 col-lg-6">
             <div className="d-flex gap-2 align-items-center">
-              <div className="filter-item-select" style={{ minWidth: '150px', flexShrink: 0 }}>
+              {/* <div className="filter-item-select" style={{ minWidth: '150px', flexShrink: 0 }}>
                 <PartyTypeToggle
                   partyType={partyType}
                   setPartyType={(type) => dispatch(setInvoiceFilters({ partyType: type, customerId: 'all' }))}
                 />
-              </div>
+              </div> */}
 
               <div className="filter-item-search flex-grow-1">
                 <div className="search-group">

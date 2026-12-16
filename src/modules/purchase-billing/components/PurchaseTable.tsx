@@ -52,12 +52,15 @@ const PurchaseTable: React.FC<PurchaseTableProps> = ({ onEdit, onView, onPrint }
               <SortableHeader field="received_date" label="Received Date" currentSortBy={sorting.sortBy} currentSortOrder={sorting.sortOrder} onSort={handleSort} className="fw-semibold px-3 py-3" style={{ minWidth: '110px' }} />
               {/* S.No Column */}
               <th className="fw-semibold px-2 py-3 text-center" style={{ width: '50px' }}>#</th>
-              <SortableHeader field="company_name" label="Company Name" currentSortBy={sorting.sortBy} currentSortOrder={sorting.sortOrder} onSort={handleSort} className="fw-semibold px-3 py-3" style={{ minWidth: '160px' }} />
+              <SortableHeader field="company_name" label="Vendor / Supplier / Shop Name" currentSortBy={sorting.sortBy} currentSortOrder={sorting.sortOrder} onSort={handleSort} className="fw-semibold px-3 py-3" style={{ minWidth: '170px' }} />
+              <th className="fw-semibold px-3 py-3" style={{ minWidth: '160px' }}>Item / Material / Purpose</th>
               <SortableHeader field="gst_tin" label="GSTIN" currentSortBy={sorting.sortBy} currentSortOrder={sorting.sortOrder} onSort={handleSort} className="fw-semibold px-3 py-3" style={{ minWidth: '140px' }} />
               <SortableHeader field="invoice_no" label="Invoice No" currentSortBy={sorting.sortBy} currentSortOrder={sorting.sortOrder} onSort={handleSort} className="fw-semibold px-3 py-3" style={{ minWidth: '120px' }} />
               <SortableHeader field="dc_no" label="Challan (D.C No)" currentSortBy={sorting.sortBy} currentSortOrder={sorting.sortOrder} onSort={handleSort} className="fw-semibold px-3 py-3" style={{ minWidth: '130px' }} />
               <SortableHeader field="amount" label="Amount" currentSortBy={sorting.sortBy} currentSortOrder={sorting.sortOrder} onSort={handleSort} className="fw-semibold px-3 py-3 text-end" style={{ minWidth: '100px' }} />
               <SortableHeader field="grand_total" label="Grand Total" currentSortBy={sorting.sortBy} currentSortOrder={sorting.sortOrder} onSort={handleSort} className="fw-semibold px-3 py-3 text-end text-primary" style={{ minWidth: '110px' }} />
+              <th className="text-center fw-semibold px-3 py-3" style={{ minWidth: '110px' }}>Payment Mode</th>
+              <th className="text-center fw-semibold px-3 py-3" style={{ minWidth: '90px' }}>Status</th>
               <th className="text-center fw-semibold px-3 py-3" style={{ width: '80px' }}>Action</th>
             </tr>
           </thead>
@@ -89,6 +92,11 @@ const PurchaseTable: React.FC<PurchaseTableProps> = ({ onEdit, onView, onPrint }
                       {item.companyName || 'N/A'}
                     </td>
 
+                    {/* Description / Purpose */}
+                    <td className="px-3 text-muted small text-wrap text-capitalize" style={{ maxWidth: '180px' }}>
+                      {item.description || '-'}
+                    </td>
+
                     {/* GSTIN */}
                     <td className="px-3 text-muted small font-monospace">
                       {item.gstTin || '-'}
@@ -112,6 +120,20 @@ const PurchaseTable: React.FC<PurchaseTableProps> = ({ onEdit, onView, onPrint }
                     {/* Grand Total */}
                     <td className="px-3 text-end text-primary fw-bold font-monospace">
                       ₹{item.grandTotal?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </td>
+
+                    {/* Payment Mode */}
+                    <td className="px-3 text-center small fw-semibold">
+                      <span className="badge bg-light text-dark border border-secondary-subtle px-2 py-1">
+                        {item.paymentMode || 'Cash'}
+                      </span>
+                    </td>
+
+                    {/* Status */}
+                    <td className="px-3 text-center">
+                      <span className={`badge px-2 py-1 rounded-pill ${item.status === 'UNPAID' ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-success-subtle text-success border border-success-subtle'}`}>
+                        {item.status || 'PAID'}
+                      </span>
                     </td>
 
                     {/* Action Buttons */}
@@ -159,7 +181,7 @@ const PurchaseTable: React.FC<PurchaseTableProps> = ({ onEdit, onView, onPrint }
           {purchaseBills.length > 0 && (
             <tfoot className="table-light fw-bold">
               <tr className="border-top border-2">
-                <td colSpan={6} className="px-3 py-2 text-muted small text-uppercase">
+                <td colSpan={7} className="px-3 py-2 text-muted small text-uppercase">
                   Page Subtotal ({purchaseBills.length} item{purchaseBills.length > 1 ? 's' : ''})
                 </td>
                 <td className="px-3 py-2 text-end font-monospace">
@@ -168,7 +190,7 @@ const PurchaseTable: React.FC<PurchaseTableProps> = ({ onEdit, onView, onPrint }
                 <td className="px-3 py-2 text-end text-primary font-monospace">
                   ₹{purchaseBills.reduce((acc, b) => acc + (Number(b.grandTotal) || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </td>
-                <td></td>
+                <td colSpan={3}></td>
               </tr>
             </tfoot>
           )}

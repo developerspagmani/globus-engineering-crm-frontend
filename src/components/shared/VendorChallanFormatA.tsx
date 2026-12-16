@@ -24,20 +24,22 @@ const VendorChallanFormatA: React.FC<FormatAProps> = ({ data, company, settings:
 
    const companyName = (() => {
       const n = settings.companyName || company?.name || '';
-      if (!n || n.includes('Machining') || n === 'Globus Engineering Tools') return 'GLOBUS ENGINEERING TOOLS';
+      if (!n) return 'GLOBUS ENGINEERING TOOLS';
+      if (n.toLowerCase().includes('wings')) return n.toUpperCase();
+      if (n.includes('Machining') || n === 'Globus Engineering Tools') return 'GLOBUS ENGINEERING TOOLS';
       return n.toUpperCase();
    })();
 
    const companyAddress = (() => {
-      const sub = settings.companySubHeader || company?.address || '';
-      if (!sub || sub.includes('Machining') || sub.includes('Quality')) {
+      const sub = settings.companySubHeader || settings.companyAddress || company?.address || '';
+      if (!sub) {
          return 'No:24, Annaiyappan Street, S.S.Nagar, Nallampalayam, Ganapathy Post, Coimbatore-641006,TAMIL NADU';
       }
       return sub;
    })();
 
-   const gstNo = settings.gstNo || company?.gstin || '33AAIFG6568K1ZZ';
-   const website = company?.website || 'www.globusengineeringtools.com';
+   const gstNo = settings.gstNo || company?.gstin || (companyName.includes('WINGS') ? '' : '33AAIFG6568K1ZZ');
+   const website = company?.website || settings.website || (companyName.includes('WINGS') ? '' : 'www.globusengineeringtools.com');
 
    const vendorName = data.vendorName || data.customerName || data.partyName || '';
    const vendorAddress = data.address || data.partyAddress || [data.street1, data.street2, data.area, data.city, data.state, data.pinCode || data.pincode].filter(Boolean).join(', ') || data.vendorAddress || data.customerAddress || '';
@@ -237,9 +239,9 @@ const VendorChallanFormatA: React.FC<FormatAProps> = ({ data, company, settings:
                   <div className="cha-foot-row cha-foot-sign-row">
                      <div className="cha-foot-left cha-foot-sign-text">Receivers signature</div>
                      <div className="cha-foot-right cha-foot-sign-text" style={{ position: 'relative' }}>
-                        {companyName.includes('GLOBUS') && (
+                        {Boolean(settings.sealImage || company?.sealImage || (companyName.includes('GLOBUS') ? '/seal.png' : '')) && (
                            <img
-                              src="/seal.png"
+                              src={settings.sealImage || company?.sealImage || "/seal.png"}
                               alt="seal"
                               style={{ position: 'absolute', right: '50px', bottom: '15px', width: '70px', height: '70px', opacity: 0.55, zIndex: 1, transform: 'rotate(-5deg)' }}
                               onError={(e) => (e.target as any).style.display = 'none'}

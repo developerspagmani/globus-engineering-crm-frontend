@@ -65,6 +65,15 @@ const StoreVisitForm: React.FC<StoreVisitFormProps> = ({ store, initialData, onS
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.notes || !formData.notes.trim()) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Visit Notes Required',
+        message: 'Please enter notes about the store visit before saving.'
+      });
+      return;
+    }
 
     const payload = {
       id: initialData?.id,

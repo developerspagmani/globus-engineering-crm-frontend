@@ -21,16 +21,21 @@ const IndustrialDocument: React.FC<IndustrialDocumentProps> = ({ data, type, com
    const { items: customers } = useSelector((state: RootState) => state.customers || { items: [] });
    const { items: vendors } = useSelector((state: RootState) => state.vendors || { items: [] });
 
+   const rawCompanyName = propSettings?.companyName || company?.invoiceSettings?.companyName || company?.name || '';
+   const isWingsMan = rawCompanyName.toLowerCase().includes('wings');
+   const defaultDocCompanyName = isWingsMan ? (rawCompanyName || 'WINGSMAN PRECISION TOOLS') : (company?.name || 'GLOBUS ENGINEERING MAIN');
+   const defaultGstNo = isWingsMan ? (company?.gstin || propSettings?.gstNo || company?.invoiceSettings?.gstNo || '') : (company?.gstin || '33AAIFG6568K1ZZ');
+
    const settings = propSettings || company?.invoiceSettings || {
       showLogo: true,
       logo: company?.logo,
       logoSecondary: company?.logoSecondary,
       showDeclaration: false,
       accentColor: '#0d6efd',
-      companyName: company?.name || 'GLOBUS ENGINEERING MAIN',
-      companySubHeader: 'No 24,Annaiyappan Street,S.S.Nagar, Nallampalayam,Ganapathy Post, Coimbatore-641006.',
+      companyName: defaultDocCompanyName,
+      companySubHeader: company?.address || 'No 24,Annaiyappan Street,S.S.Nagar, Nallampalayam,Ganapathy Post, Coimbatore-641006.',
       companyAddress: company?.address || 'No 24,Annaiyappan Street,S.S.Nagar, Nallampalayam,Ganapathy Post, Coimbatore-641006.',
-      gstNo: company?.gstin || '33AAIFG6568K1ZZ',
+      gstNo: defaultGstNo,
       stateDetails: 'Tamilnadu - Code : 33'
    };
 
@@ -310,6 +315,7 @@ const IndustrialDocument: React.FC<IndustrialDocumentProps> = ({ data, type, com
 };
 
 const DocumentPage = ({ data, type, company, settings, items, isLastPage, totalInWords, startSno, capacity, footerSpaceNeeded, title }: any) => {
+   const isWingsMan = String(settings?.companyName || company?.name || '').toLowerCase().includes('wings');
    const isOutwardVendor = type === 'outward' && data.partyType === 'vendor';
    const targetRows = isLastPage ? (capacity - footerSpaceNeeded) : capacity;
    const fillerCount = 0;
@@ -425,9 +431,14 @@ const DocumentPage = ({ data, type, company, settings, items, isLastPage, totalI
 
                <div style={{ textAlign: 'center', flex: 1 }}>
                   <h1 style={{ margin: 0, fontSize: '26px', fontWeight: '900', letterSpacing: '0.8pt' }}>
-                     {(!settings.companyName || settings.companyName === 'Globus Engineering Tools' || settings.companyName.includes('MACHINING')) 
-                        ? 'GLOBUS ENGINEERING TOOLS' 
-                        : settings.companyName.toUpperCase()}
+                     {(() => {
+                        const cn = settings.companyName || company?.name || '';
+                        if (cn.toLowerCase().includes('wings')) return cn.toUpperCase();
+                        if (!cn || cn === 'Globus Engineering Tools' || cn.includes('MACHINING')) {
+                           return 'GLOBUS ENGINEERING TOOLS';
+                        }
+                        return cn.toUpperCase();
+                     })()}
                   </h1>
                   <div style={{ fontSize: '12px', fontWeight: '900', marginTop: '2px' }}>
                      {(!settings.companySubHeader || settings.companySubHeader.includes('Machining') || settings.companySubHeader.includes('Quality')) 
@@ -852,9 +863,9 @@ const DocumentPage = ({ data, type, company, settings, items, isLastPage, totalI
                      </div>
                      <div className="p-sign-box" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', alignItems: 'center', position: 'relative' }}>
                         <div style={{ textAlign: 'center', zIndex: 2, position: 'relative' }}>FOR <strong>{(settings.companyName || company?.name || 'Globus Engineering Tools').toUpperCase()}</strong></div>
-                        {(type === 'outward' && data?.partyType === 'vendor') && (
+                        {(type === 'outward' && data?.partyType === 'vendor' && Boolean(settings.sealImage || company?.sealImage || (isWingsMan ? '' : '/seal.png'))) && (
                            <img
-                              src="/seal.png"
+                              src={settings.sealImage || company?.sealImage || "/seal.png"}
                               className="seal"
                               style={{ position: 'absolute', right: '50%', transform: 'translateX(50%) rotate(-5deg)', bottom: '15px', width: '70px', height: '70px', opacity: 0.55, zIndex: 1 }}
                               alt="seal"

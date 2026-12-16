@@ -9,7 +9,7 @@ export function middleware(request: NextRequest) {
   if (pathname.startsWith('/api/proxy')) {
     const targetUrl = new URL(
       pathname.replace('/api/proxy', '/api'),
-      'http://localhost:3001'
+      process.env.BACKEND_URL || 'http://localhost:3001'
     );
     return NextResponse.rewrite(targetUrl);
   }
@@ -40,11 +40,11 @@ export const config = {
   matcher: [
     /*
      * Match all request paths except for the ones starting with:
-     * - api (internal next.js api routes)
+     * - api (internal or proxied api routes)
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
      */
-    '/((?!_next/static|_next/image|favicon.ico).*)',
+    '/((?!api|_next/static|_next/image|favicon.ico).*)',
   ],
 };

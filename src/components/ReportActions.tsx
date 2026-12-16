@@ -3,6 +3,7 @@
 import React from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import * as XLSX from 'xlsx';
 
 interface ReportActionsProps {
   setFromDate?: (date: string) => void;
@@ -28,6 +29,7 @@ const ReportActions: React.FC<ReportActionsProps> = ({
   const [activePreset, setActivePreset] = React.useState<string | null>(null);
   const [printLoading, setPrintLoading] = React.useState(false);
   const [pdfLoading, setPdfLoading] = React.useState(false);
+  const [excelLoading, setExcelLoading] = React.useState(false);
 
   React.useEffect(() => {
     if (!fromDate && !toDate) {
@@ -342,6 +344,49 @@ const ReportActions: React.FC<ReportActionsProps> = ({
     doc.save(`audit_${title.toLowerCase().replace(/ /g, '_')}_${new Date().toISOString().split('T')[0]}.pdf`);
   };
 
+  const handleExportExcel = async () => {
+    let headers: string[] = [];
+    let data: string[][] = [];
+
+    if (onFetchAll) {
+      setExcelLoading(true);
+      try {
+        const res = await onFetchAll();
+        headers = res.headers;
+        data = res.data;
+      } catch (err) {
+        console.error("Failed to fetch full report data", err);
+        return;
+      } finally {
+        setExcelLoading(false);
+      }
+    } else {
+      const table = document.querySelector('table');
+      if (!table) return;
+
+      const allHeaders = Array.from(table.querySelectorAll('thead th')).map(h => (h as HTMLElement).innerText.trim());
+      const actionIndex = allHeaders.map(h => h.toLowerCase()).indexOf('action');
+      headers = actionIndex !== -1 ? allHeaders.filter((_, idx) => idx !== actionIndex) : allHeaders;
+
+      data = Array.from(table.querySelectorAll('tbody tr')).map(row => {
+        let cells = Array.from(row.querySelectorAll('td'));
+        if (actionIndex !== -1) {
+          cells = cells.filter((_, idx) => idx !== actionIndex);
+        }
+        return cells.map(td => (td as HTMLElement).innerText.trim().replace(/₹/g, ''));
+      });
+    }
+
+    try {
+      const ws = XLSX.utils.aoa_to_sheet([headers, ...data]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Report');
+      XLSX.writeFile(wb, `${title.toLowerCase().replace(/ /g, '_')}_${new Date().toISOString().split('T')[0]}.xlsx`);
+    } catch (err) {
+      console.error("Failed to generate excel file", err);
+    }
+  };
+
   const getBtnClass = (preset: string) => {
     const base = "btn btn-link link-dark text-decoration-none small fw-800 p-1 px-3 rounded-pill transition-all";
     if (activePreset === preset) {
@@ -366,7 +411,7 @@ const ReportActions: React.FC<ReportActionsProps> = ({
        <div className="d-flex gap-2 border-start ps-3 ms-auto">
           <button 
             onClick={handlePrint} 
-            disabled={printLoading || pdfLoading}
+            disabled={printLoading || pdfLoading || excelLoading}
             className="btn btn-outline-dark fw-bold d-flex align-items-center gap-2 px-3 border-dark-subtle shadow-sm hover-up btn-sm rounded-4" 
             style={{ height: '36px' }}
           >
@@ -375,12 +420,21 @@ const ReportActions: React.FC<ReportActionsProps> = ({
           </button>
           <button 
             onClick={handleExportPDF} 
-            disabled={printLoading || pdfLoading}
+            disabled={printLoading || pdfLoading || excelLoading}
             className="btn btn-dark text-white fw-bold d-flex align-items-center gap-2 px-3 border-0 shadow-sm hover-up btn-sm rounded-4" 
             style={{ height: '36px' }}
           >
             {pdfLoading ? <span className="spinner-border spinner-border-sm"></span> : <i className="bi bi-file-earmark-pdf"></i>}
             Pdf
+          </button>
+          <button 
+            onClick={handleExportExcel} 
+            disabled={printLoading || pdfLoading || excelLoading}
+            className="btn btn-success text-white fw-bold d-flex align-items-center gap-2 px-3 border-0 shadow-sm hover-up btn-sm rounded-4" 
+            style={{ height: '36px' }}
+          >
+            {excelLoading ? <span className="spinner-border spinner-border-sm"></span> : <i className="bi bi-file-earmark-excel"></i>}
+            Excel
           </button>
        </div>
     </div>

@@ -7,6 +7,7 @@ import { createPurchaseBill, updatePurchaseBill } from '@/redux/features/purchas
 import { fetchVendors } from '@/redux/features/vendorSlice';
 import { fetchCustomers } from '@/redux/features/customerSlice';
 import { PurchaseBill } from '@/types/modules';
+import StatusModal from '@/components/StatusModal';
 
 interface PurchaseFormProps {
   initialData?: PurchaseBill | null;
@@ -36,11 +37,25 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({ initialData, isOpen, mode =
     roundOff: 0,
     tds: 0,
     vendorId: '',
-    customerId: ''
+    customerId: '',
+    description: '',
+    paymentMode: 'Cash',
+    status: 'PAID' as 'PAID' | 'UNPAID'
   });
 
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [statusModal, setStatusModal] = useState<{
+    isOpen: boolean;
+    type: 'success' | 'error' | 'warning' | 'info';
+    title: string;
+    message: string;
+  }>({
+    isOpen: false,
+    type: 'error',
+    title: '',
+    message: ''
+  });
 
   useEffect(() => {
     if (activeCompany?.id) {
@@ -66,7 +81,10 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({ initialData, isOpen, mode =
         roundOff: initialData.roundOff || 0,
         tds: initialData.tds || 0,
         vendorId: initialData.vendorId || '',
-        customerId: initialData.customerId || ''
+        customerId: initialData.customerId || '',
+        description: initialData.description || '',
+        paymentMode: initialData.paymentMode || 'Cash',
+        status: (initialData.status === 'UNPAID' ? 'UNPAID' : 'PAID') as 'PAID' | 'UNPAID'
       });
     } else {
       setFormData({
@@ -84,7 +102,10 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({ initialData, isOpen, mode =
         roundOff: 0,
         tds: 0,
         vendorId: '',
-        customerId: ''
+        customerId: '',
+        description: '',
+        paymentMode: 'Cash',
+        status: 'PAID'
       });
     }
     setErrorMsg('');
@@ -95,10 +116,21 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({ initialData, isOpen, mode =
   // Handle manual field change
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
+    if (name === 'status') {
+      const newStatus = value as 'PAID' | 'UNPAID';
+      setFormData(prev => ({
+        ...prev,
+        status: newStatus,
+        paymentMode: newStatus === 'UNPAID' && prev.paymentMode === 'Cash' 
+          ? 'Credit/Unpaid' 
+          : (newStatus === 'PAID' && prev.paymentMode === 'Credit/Unpaid' ? 'Cash' : prev.paymentMode)
+      }));
+    } else {
+      setFormData(prev => ({
+        ...prev,
+        [name]: value
+      }));
+    }
   };
 
   // Handle vendor/customer selection
@@ -191,8 +223,45 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({ initialData, isOpen, mode =
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.receivedDate || !formData.companyName || !formData.invoiceNo) {
-      setErrorMsg('Please fill in all required fields (Received Date, Company Name, and Invoice No).');
+
+    if (!formData.companyName) {
+      setStatusModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Vendor Required',
+        message: 'Please enter or select the Vendor / Company Name.'
+      });
+      return;
+    }
+
+    const cleanInvoiceNo = formData.invoiceNo.trim();
+    if (!cleanInvoiceNo) {
+      setStatusModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Invoice Number Required',
+        message: 'Please enter the Purchase Invoice Number.'
+      });
+      return;
+    }
+
+    if (!formData.receivedDate) {
+      setStatusModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Received Date Required',
+        message: 'Please select the Received Date.'
+      });
+      return;
+    }
+
+    if (amountNum <= 0) {
+      setStatusModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Enter Price Amount',
+        message: 'Please enter the purchase bill amount.'
+      });
       return;
     }
 
@@ -204,7 +273,7 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({ initialData, isOpen, mode =
       companyName: formData.companyName,
       gstTin: formData.gstTin || undefined,
       dcNo: formData.dcNo || undefined,
-      invoiceNo: formData.invoiceNo,
+      invoiceNo: cleanInvoiceNo,
       sac: formData.sac || undefined,
       qty: qtyNum,
       amount: amountNum,
@@ -216,6 +285,9 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({ initialData, isOpen, mode =
       grandTotal: Number(grandTotal.toFixed(2)),
       vendorId: formData.vendorId || undefined,
       customerId: formData.customerId || undefined,
+      description: formData.description?.trim() || undefined,
+      paymentMode: formData.paymentMode,
+      status: formData.status,
       company_id: activeCompany?.id
     };
 
@@ -227,7 +299,14 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({ initialData, isOpen, mode =
       }
       onClose();
     } catch (err: any) {
-      setErrorMsg(err || 'Failed to save purchase bill entry');
+      const msg = typeof err === 'string' ? err : err?.message || 'Failed to save purchase bill entry';
+      setErrorMsg(msg);
+      setStatusModal({
+        isOpen: true,
+        type: 'error',
+        title: msg.toLowerCase().includes('already exists') ? 'Duplicate Invoice Number' : 'Unable to Save Bill',
+        message: msg
+      });
     } finally {
       setSubmitting(false);
     }
@@ -270,35 +349,35 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({ initialData, isOpen, mode =
 
                 {/* Party Select */}
                 <div className="col-md-6">
-                  <label className="form-label text-muted small fw-bold text-uppercase">Link Party (Optional)</label>
+                  <label className="form-label text-muted small fw-bold text-uppercase">Party Source (Optional)</label>
                   <select
                     className="form-select rounded-3 border-light-subtle shadow-none py-2"
                     value={formData.vendorId ? `vendor_${formData.vendorId}` : (formData.customerId ? `customer_${formData.customerId}` : '')}
                     onChange={handlePartySelect}
                     disabled={mode === 'view'}
                   >
-                    <option value="">-- Add Manually / Select Party --</option>
-                    <optgroup label="Vendors">
+                    <option value="">Direct / Outside Purchase (Type Name Below)</option>
+                    <optgroup label="Saved Vendors">
                       {vendors.map(v => (
-                        <option key={`vendor_${v.id}`} value={`vendor_${v.id}`}>{v.name}</option>
+                        <option key={`vendor_${v.id}`} value={`vendor_${v.id}`}>{v.name} {v.company ? `(${v.company})` : ''}</option>
                       ))}
                     </optgroup>
-                    <optgroup label="Customers">
+                    <optgroup label="Saved Customers">
                       {customers.map(c => (
-                        <option key={`customer_${c.id}`} value={`customer_${c.id}`}>{c.name}</option>
+                        <option key={`customer_${c.id}`} value={`customer_${c.id}`}>{c.name} {c.company ? `(${c.company})` : ''}</option>
                       ))}
                     </optgroup>
                   </select>
                 </div>
 
-                {/* Company Name */}
+                {/* Vendor / Supplier / Shop Name */}
                 <div className="col-md-6">
-                  <label className="form-label text-muted small fw-bold text-uppercase">Company Name *</label>
+                  <label className="form-label text-muted small fw-bold text-uppercase">Vendor / Supplier / Shop Name *</label>
                   <input
                     type="text"
                     name="companyName"
                     className="form-control rounded-3 border-light-subtle shadow-none py-2"
-                    placeholder="Enter vendor or company name"
+                    placeholder="Enter shop, vendor, or outside supplier name"
                     value={formData.companyName}
                     onChange={handleChange}
                     disabled={mode === 'view'}
@@ -346,6 +425,20 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({ initialData, isOpen, mode =
                     onChange={handleChange}
                     disabled={mode === 'view'}
                     required
+                  />
+                </div>
+
+                {/* Item / Material Name / Purpose */}
+                <div className="col-12">
+                  <label className="form-label text-muted small fw-bold text-uppercase">Item / Material / Purpose (What was purchased) *</label>
+                  <input
+                    type="text"
+                    name="description"
+                    className="form-control rounded-3 border-light-subtle shadow-none py-2"
+                    placeholder="e.g. Office Stationery, Machine Tools, Raw Material, Hardware Items, Local Purchase"
+                    value={formData.description}
+                    onChange={handleChange}
+                    disabled={mode === 'view'}
                   />
                 </div>
 
@@ -467,7 +560,7 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({ initialData, isOpen, mode =
                 </div>
 
                 {/* TDS */}
-                <div className="col-md-3">
+                <div className="col-md-4">
                   <label className="form-label text-danger-emphasis small fw-bold text-uppercase">TDS (-)</label>
                   <input
                     type="number"
@@ -479,6 +572,39 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({ initialData, isOpen, mode =
                     onChange={handleChange}
                     disabled={mode === 'view'}
                   />
+                </div>
+
+                {/* Status */}
+                <div className="col-md-4">
+                  <label className="form-label text-muted small fw-bold text-uppercase">Payment Status *</label>
+                  <select
+                    name="status"
+                    className={`form-select rounded-3 border-light-subtle shadow-none py-2 fw-bold ${formData.status === 'PAID' ? 'text-success' : 'text-danger'}`}
+                    value={formData.status}
+                    onChange={handleChange}
+                    disabled={mode === 'view'}
+                  >
+                    <option value="PAID">PAID</option>
+                    <option value="UNPAID">UNPAID</option>
+                  </select>
+                </div>
+
+                {/* Payment Mode */}
+                <div className="col-md-4">
+                  <label className="form-label text-muted small fw-bold text-uppercase">Payment Mode</label>
+                  <select
+                    name="paymentMode"
+                    className="form-select rounded-3 border-light-subtle shadow-none py-2"
+                    value={formData.paymentMode}
+                    onChange={handleChange}
+                    disabled={mode === 'view'}
+                  >
+                    <option value="Cash">Cash</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="UPI">UPI</option>
+                    <option value="Cheque">Cheque</option>
+                    <option value="Credit/Unpaid">Credit/Unpaid</option>
+                  </select>
                 </div>
               </div>
 
@@ -514,6 +640,13 @@ const PurchaseForm: React.FC<PurchaseFormProps> = ({ initialData, isOpen, mode =
           </form>
         </div>
       </div>
+      <StatusModal
+        isOpen={statusModal.isOpen}
+        type={statusModal.type}
+        title={statusModal.title}
+        message={statusModal.message}
+        onClose={() => setStatusModal(prev => ({ ...prev, isOpen: false }))}
+      />
     </div>
   );
 };

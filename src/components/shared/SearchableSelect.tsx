@@ -72,9 +72,11 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({
       style={{ zIndex: isOpen ? 1060 : 'auto' }}
     >
       <div
-        className={`form-select bg-transparent d-flex align-items-center justify-content-between ${isOpen ? 'show' : ''}`}
-        onClick={() => setIsOpen(!isOpen)}
-        style={{ cursor: 'pointer', minHeight: '38px', fontSize: '0.85rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingRight: '2.5rem' }}
+        className={`form-select ${disabled ? 'bg-light' : 'bg-transparent'} d-flex align-items-center justify-content-between ${isOpen ? 'show' : ''}`}
+        onClick={() => {
+          if (!disabled) setIsOpen(!isOpen);
+        }}
+        style={{ cursor: disabled ? 'not-allowed' : 'pointer', minHeight: '38px', fontSize: '0.85rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingRight: '2.5rem', opacity: disabled ? 0.8 : 1 }}
       >
         <span className={!selectedOption ? 'text-muted' : 'fw-bold text-dark'}>
           {selectedOption ? (selectedOption.displayLabel || selectedOption.label) : placeholder}

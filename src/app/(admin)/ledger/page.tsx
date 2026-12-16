@@ -38,6 +38,7 @@ export default function LedgerPage() {
 
   useEffect(() => {
     setMounted(true);
+    dispatch(setLedgerFilters({ partyType: 'customer' }));
     return () => {
       dispatch(resetLedgerState());
     };
@@ -91,7 +92,8 @@ export default function LedgerPage() {
       });
     });
 
-    // 2. Add all vendors to the map
+    // 2. Vendors excluded - ledger strictly locked to customer accounts
+    /*
     vendors.forEach(v => {
       const partyId = String(v.id).toLowerCase();
       // If a vendor shares an ID with a customer, we prioritize customer or handle separately
@@ -109,6 +111,7 @@ export default function LedgerPage() {
         });
       }
     });
+    */
 
     // 3. Filter ledger entries that belong to this company ID (Case Insensitive) and match date filters
     const companyLedger = ledgerEntries.filter(e => {
@@ -155,9 +158,8 @@ export default function LedgerPage() {
     
     let result = Array.from(partyMap.values());
     
-    if (filters.partyType !== 'all') {
-      result = result.filter(p => p.partyType.toLowerCase() === filters.partyType.toLowerCase());
-    }
+    // Strictly lock ledger to customer accounts
+    result = result.filter(p => (p.partyType || 'customer').toLowerCase() === 'customer');
 
     if (filters.search && filters.search.trim()) {
       const searchLower = filters.search.toLowerCase().trim();
@@ -208,7 +210,8 @@ export default function LedgerPage() {
     printWindow.document.write('<html><head><title>Ledger Export</title>');
     printWindow.document.write('<style>table {width:100%; border-collapse: collapse; font-family: var(--font-inter), Inter, sans-serif"Roboto", sans-serif; font-size: 10px;} th, td {border: 1px solid #ddd; padding: 8px; text-align: left;} th {background-color: #f2f2f2;} h2 {text-align: center; color: #333;}</style>');
     printWindow.document.write('</head><body>');
-    printWindow.document.write('<h2>Globus Engineering CRM - Ledger Report</h2>');
+    const reportTitle = (activeCompany?.name || 'Globus Engineering CRM') + ' - Ledger Report';
+    printWindow.document.write(`<h2>${reportTitle}</h2>`);
     printWindow.document.write('<p style="text-align: center; font-size: 10px;">Total Parties: ' + uniqueParties.length + '</p>');
     
     let tableHtml = '<table><thead><tr>';
@@ -241,8 +244,9 @@ export default function LedgerPage() {
       p.state || '-'
     ]);
 
+    const reportTitle = (activeCompany?.name || 'Globus Engineering CRM') + ' - Ledger Report';
     doc.setFontSize(18);
-    doc.text("Globus Engineering CRM - Ledger Report", 14, 15);
+    doc.text(reportTitle, 14, 15);
     doc.setFontSize(10);
     doc.text(`Total Parties: ${uniqueParties.length} | Generated: ${new Date().toLocaleDateString()}`, 14, 22);
 
@@ -564,12 +568,12 @@ export default function LedgerPage() {
         <div className="card filter-card">
           <div className="card-body p-3">
           <div className="filter-bar-row d-flex flex-wrap gap-2 align-items-center">
-              <div className="filter-item-select" style={{ minWidth: '150px' }}>
+              {/* <div className="filter-item-select" style={{ minWidth: '150px' }}>
                  <PartyTypeToggle
                     partyType={(filters.partyType as any) || 'customer'}
                     setPartyType={(val) => dispatch(setLedgerFilters({ partyType: val }))}
                  />
-              </div>
+              </div> */}
 
               <div className="filter-item-search flex-grow-1">
                 <div className="search-group">

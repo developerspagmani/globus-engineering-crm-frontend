@@ -67,7 +67,8 @@ const EmployeesPage = () => {
     printWindow.document.write('<html><head><title>Employee Profile</title>');
     printWindow.document.write('<style>body { font-family: var(--font-inter), Inter, sans-serif; padding: 40px; color: #333; } .header { border-bottom: 2px solid #ea580c; padding-bottom: 20px; margin-bottom: 30px; } .label { font-weight: bold; color: #666; font-size: 0.8rem; text-transform: uppercase; margin-bottom: 4px; } .value { font-size: 1.1rem; margin-bottom: 20px; font-weight: 500; } .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }</style>');
     printWindow.document.write('</head><body>');
-    printWindow.document.write('<div class="header"><h1 style="margin: 0; color: #ea580c;">Globus Engineering CRM</h1><p style="margin: 5px 0 0; color: #666;">Workforce Personnel Record</p></div>');
+    const compHeader = activeCompany?.name || 'Globus Engineering CRM';
+    printWindow.document.write(`<div class="header"><h1 style="margin: 0; color: #ea580c;">${compHeader}</h1><p style="margin: 5px 0 0; color: #666;">Workforce Personnel Record</p></div>`);
     printWindow.document.write('<div class="grid">');
     printWindow.document.write(`<div><div class="label">Full Name</div><div class="value">${emp.name}</div></div>`);
     printWindow.document.write(`<div><div class="label">Employee ID</div><div class="value">${emp.employeeId}</div></div>`);

@@ -129,6 +129,17 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ initialData, mode }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!formData.name && !formData.company) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Customer Name Required',
+        message: 'Please enter the Customer Name or Company Name.'
+      });
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       const finalData = { ...formData };
@@ -151,14 +162,14 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ initialData, mode }) => {
             await (dispatch as any)(createLeadSync({
               id: createdCustomer?.id ? `cust_${createdCustomer.id}` : undefined,
               name: finalData.contactPerson1 || finalData.name || 'Prospect',
-              company: finalData.name || finalData.company || 'Company',
+              company: finalData.company || finalData.name || 'Company',
               email: finalData.email || finalData.emailId1 || '',
               phone: finalData.phone || finalData.phoneNumber1 || '-',
               industry: finalData.industry || 'Automotive',
               source: 'Web',
               status: 'new',
               agentId: finalData.agentId || user?.id || '',
-              company_id: finalData.company_id || sessionCompanyId || 'comp_globus',
+              company_id: finalData.company_id || sessionCompanyId || undefined,
               assignedArea: finalData.area || finalData.city || '',
               notes: ''
             } as any));
@@ -192,14 +203,14 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ initialData, mode }) => {
               await (dispatch as any)(createLeadSync({
                 id: `cust_${initialData.id}`,
                 name: finalData.contactPerson1 || finalData.name || 'Prospect',
-                company: finalData.name || finalData.company || 'Company',
+                company: finalData.company || finalData.name || 'Company',
                 email: finalData.email || finalData.emailId1 || '',
                 phone: finalData.phone || finalData.phoneNumber1 || '-',
                 industry: finalData.industry || 'Automotive',
                 source: 'Web',
                 status: 'new',
                 agentId: finalData.agentId || user?.id || '',
-                company_id: finalData.company_id || sessionCompanyId || 'comp_globus',
+                company_id: finalData.company_id || sessionCompanyId || undefined,
                 assignedArea: finalData.area || finalData.city || '',
                 notes: ''
               } as any));
@@ -276,6 +287,7 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ initialData, mode }) => {
                 </select>
               </div>
               {renderInput('Customer Name', 'name', 'text')}
+              {renderInput('Company Name', 'company', 'text')}
               {renderInput('Email Address', 'email', 'text')}
               {renderInput('Phone Number', 'phone', 'text')}
               {renderInput('Industry', 'industry', 'text')}

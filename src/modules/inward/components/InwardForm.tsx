@@ -250,6 +250,54 @@ const InwardForm: React.FC<InwardFormProps> = ({ initialData, mode, initialParty
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // 1. Validate Party
+    if (!formData.customerId && !formData.vendorId) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Party Required',
+        message: 'Please select a Customer or Vendor.'
+      });
+      return;
+    }
+
+    // 2. Validate DC No
+    if (!formData.dcNo || !String(formData.dcNo).trim()) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'DC Number Required',
+        message: 'Please enter the Inward DC Number.'
+      });
+      return;
+    }
+
+    // 3. Validate Items & Quantities
+    if (!formData.items || formData.items.length === 0) {
+      setModal({
+        isOpen: true,
+        type: 'error',
+        title: 'No Items Added',
+        message: 'Please add at least one inward item.'
+      });
+      return;
+    }
+
+    for (let i = 0; i < formData.items.length; i++) {
+      const it = formData.items[i];
+      const desc = it.description || (it as any).item_name || `Row #${i + 1}`;
+      if (!it.quantity || Number(it.quantity) <= 0) {
+        setModal({
+          isOpen: true,
+          type: 'error',
+          title: 'Quantity Required',
+          message: `Please enter the received quantity for item "${desc}".`
+        });
+        return;
+      }
+    }
+
     try {
       setIsSubmitting(true);
       const finalData = { ...formData };

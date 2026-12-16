@@ -26,7 +26,8 @@ const PendingPaymentPage = () => {
   const [mounted, setMounted] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
-  const [partyType, setPartyType] = useState<'all' | 'customer' | 'vendor'>('customer');
+  // Strictly lock partyType to customer
+  const partyType: 'all' | 'customer' | 'vendor' = 'customer';
   const [printGroup, setPrintGroup] = useState<any>(null);
   const [reminderInvoice, setReminderInvoice] = useState<any | null>(null);
   const [invoiceSelectGroup, setInvoiceSelectGroup] = useState<any | null>(null);
@@ -72,6 +73,10 @@ const PendingPaymentPage = () => {
 
     // Invoice must have an actual total
     if (grand <= 0) return false;
+
+    // Strictly lock to customer - exclude vendor records
+    const isVendor = (inv as any).partyType === 'vendor' || (inv as any).party_type === 'vendor' || !!(inv as any).vendorId;
+    if (isVendor) return false;
 
     const isWOP = inv.billType === 'Without Process' || inv.billType === 'without_process' || inv.bill_type === 'Without Process' || inv.bill_type === 'without_process' || (inv.type === 'WOP');
     if (isWOP) return false;
@@ -258,12 +263,12 @@ const PendingPaymentPage = () => {
         <div className="card filter-card">
           <div className="card-body p-3">
             <div className="filter-bar-row d-flex flex-wrap gap-2 align-items-center">
-              <div className="filter-item-select" style={{ minWidth: '150px' }}>
+              {/* <div className="filter-item-select" style={{ minWidth: '150px' }}>
                 <PartyTypeToggle
                   partyType={partyType}
                   setPartyType={setPartyType as any}
                 />
-              </div>
+              </div> */}
 
               <div className="filter-item-search flex-grow-1">
                 <div className="search-group">
@@ -407,6 +412,24 @@ const PendingPaymentPage = () => {
                               >
                                 <i className="bi bi-bell-fill fs-6"></i>
                               </button>
+                              <button
+                                className="btn border-0 d-flex align-items-center justify-content-center p-0 shadow-sm"
+                                title="Close / Settle Invoice"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (group.invoices.length === 1) {
+                                    const targetInv = group.invoices[0];
+                                    if (confirm(`Do you want to mark Invoice #${targetInv.invoiceNumber} as Closed/Settled? It will be removed from Pending Payments.`)) {
+                                      handleToggleClose(targetInv);
+                                    }
+                                  } else {
+                                    setCloseModalGroup(group);
+                                  }
+                                }}
+                                style={{ width: '32px', height: '32px', borderRadius: '50%', backgroundColor: '#6366f1', color: '#fff' }}
+                              >
+                                <i className="bi bi-check2-circle fs-6"></i>
+                              </button>
                             </div>
                           </td>
                         </tr>
@@ -445,7 +468,7 @@ const PendingPaymentPage = () => {
             company={activeCompany}
             data={{
               partyName: printGroup.customerName,
-              partyType: partyType === 'vendor' ? 'vendor' : 'customer',
+              partyType: 'customer',
               customerId: printGroup.customerId,
               vendorId: printGroup.customerId,
               date: new Date().toISOString(),

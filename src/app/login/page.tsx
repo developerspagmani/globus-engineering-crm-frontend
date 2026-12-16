@@ -7,6 +7,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import api from '@/lib/axios';
 import { loginStart, loginSuccess, loginFailure } from '@/redux/features/authSlice';
 import { RootState } from '@/redux/store';
+import StatusModal from '@/components/StatusModal';
 
 function LoginForm({
   companyId,
@@ -35,11 +36,46 @@ function LoginForm({
 
   const [localError, setLocalError] = useState('');
   const [localLoading, setLocalLoading] = useState(false);
+  const [statusModal, setStatusModal] = useState<{
+    isOpen: boolean;
+    type: 'success' | 'error' | 'warning';
+    title: string;
+    message: string;
+  }>({
+    isOpen: false,
+    type: 'error',
+    title: '',
+    message: ''
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!email || !email.trim()) {
+      setStatusModal({
+        isOpen: true,
+        type: 'warning',
+        title: 'Email Address Required',
+        message: 'Please enter your registered enterprise email address.'
+      });
+      return;
+    }
+    if (!password || !password.trim()) {
+      setStatusModal({
+        isOpen: true,
+        type: 'warning',
+        title: 'Password Required',
+        message: 'Please enter your password to sign in.'
+      });
+      return;
+    }
     const finalCompanyId = selectedContext || companyId;
     if (!finalCompanyId) {
+      setStatusModal({
+        isOpen: true,
+        type: 'warning',
+        title: 'Organization Not Selected',
+        message: 'Please select an organization context before signing in.'
+      });
       setLocalError("Company not loaded yet.");
       return;
     }
@@ -71,9 +107,15 @@ function LoginForm({
       }
     } catch (err: any) {
       setLocalLoading(false);
-      const errorMsg = err.response?.data?.error || (err.response?.status === 401 ? 'Invalid password' : 'Authentication Failed');
+      const errorMsg = err.response?.data?.error || (err.response?.status === 401 ? 'Invalid password or credentials entered.' : 'Authentication failed. Please check your credentials and try again.');
       setLocalError(errorMsg);
       dispatch(loginFailure(errorMsg));
+      setStatusModal({
+        isOpen: true,
+        type: 'error',
+        title: 'Authentication Failed',
+        message: errorMsg
+      });
     }
   };
 
@@ -196,6 +238,14 @@ function LoginForm({
         <div className="status-indicator"></div>
         <span className="x-small text-muted fw-700 tracking-widest">SECURE LINK ESTABLISHED</span>
       </div>
+
+      <StatusModal
+        isOpen={statusModal.isOpen}
+        onClose={() => setStatusModal(prev => ({ ...prev, isOpen: false }))}
+        type={statusModal.type}
+        title={statusModal.title}
+        message={statusModal.message}
+      />
     </div>
   );
 }
