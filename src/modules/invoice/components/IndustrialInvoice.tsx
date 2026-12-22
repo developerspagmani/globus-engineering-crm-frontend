@@ -186,7 +186,9 @@ const IndustrialInvoice: React.FC<IndustrialInvoiceProps> = ({ invoice, company,
    const taxableAmount = exactSubTotal - (Number(displayInvoice.discount) || 0);
    const exactTaxTotal = taxableAmount * ((Number(displayInvoice.taxRate) || 0) / 100);
    const exactGrandTotal = taxableAmount + (Number(displayInvoice.otherCharges) || 0) + exactTaxTotal;
-   const wordsTotal = isRoundOffEnabled ? Math.round(displayInvoice.grandTotal || exactGrandTotal) : (exactGrandTotal > 0 ? exactGrandTotal : Number(displayInvoice.grandTotal || 0));
+   const wordsTotal = settings?.showDeclaration
+      ? exactSubTotal
+      : (isRoundOffEnabled ? Math.round(displayInvoice.grandTotal || exactGrandTotal) : (exactGrandTotal > 0 ? exactGrandTotal : Number(displayInvoice.grandTotal || 0)));
    const totalInWords = numberToWords(Number(wordsTotal.toFixed(2)));
 
    const getItemHeight = (item: any) => {
@@ -873,6 +875,9 @@ const InvoicePage = ({ invoice, company, settings, items, isLastPage, pageIndex,
                        <div className="p-totals-row bold">
                           <span>Total</span>
                           <span>{(() => {
+                             if (settings.showDeclaration) {
+                                return Number(invoice.subTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                             }
                              const taxableAmt = (invoice.subTotal || 0) - (invoice.discount || 0);
                              const exactTaxTotal = taxableAmt * (taxRate / 100);
                              const exactTotal = taxableAmt + (Number(invoice.otherCharges) || 0) + exactTaxTotal;

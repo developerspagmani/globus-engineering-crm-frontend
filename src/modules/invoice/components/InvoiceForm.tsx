@@ -22,6 +22,13 @@ interface InvoiceFormProps {
    mode: 'create' | 'edit';
 }
 
+// Resolves a tax rate while treating an explicit 0 as valid (0%), unlike `value || fallback`.
+const resolveTaxRate = (value: any, fallback = 18): number => {
+   if (value === undefined || value === null || value === '') return fallback;
+   const parsed = Number(value);
+   return Number.isNaN(parsed) ? fallback : parsed;
+};
+
 const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
    const dispatch = useDispatch();
    const router = useRouter();
@@ -252,7 +259,7 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
             challanNumber: initialData.challanNumber || (initialData as any).delivery_no || (initialData as any).challanNumber || '',
             otherCharges: initialData.otherCharges || (initialData as any).other_charges || 0,
             otherChargesDesc: initialData.otherChargesDesc || (initialData as any).other_charges_desc || '',
-            taxRate: (Number(initialData.taxRate) === 12 || Number((initialData as any).tax_rate) === 12) ? 18 : (initialData.taxRate || (initialData as any).tax_rate || 18),
+            taxRate: (Number(initialData.taxRate) === 12 || Number((initialData as any).tax_rate) === 12) ? 18 : resolveTaxRate(initialData.taxRate ?? (initialData as any).tax_rate),
             discount: initialData.discount || 0,
             inwardId: initialData.inwardId || (initialData as any).inward_id || undefined,
             dueDate: initialData.dueDate || (initialData as any).due_date ? new Date(initialData.dueDate || (initialData as any).due_date).toISOString().split('T')[0] : '',
@@ -262,7 +269,7 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
                const wop = Number(it.wopQty ?? it.wop_qty ?? 0) || 0;
                const price = Number(it.unitPrice ?? it.unit_price ?? it.price ?? 0) || 0;
                const amount = isWop ? 0 : Number((qty * price).toFixed(2));
-               const rate = Number(initialData.taxRate || (initialData as any).tax_rate || 18);
+               const rate = resolveTaxRate(initialData.taxRate ?? (initialData as any).tax_rate);
                const tax = Number((amount * (rate / 100)).toFixed(2));
                return {
                   ...it,
@@ -549,7 +556,7 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
       if (formData.items && formData.items.length > 0) {
          const isWop = formData.billType === 'Without Process' || String(formData.billType).toLowerCase().includes('without');
          const isWp = formData.billType === 'With Process' || String(formData.billType).toLowerCase() === 'with_process';
-         const rate = Number(formData.taxRate) || 18;
+         const rate = resolveTaxRate(formData.taxRate);
 
          const updatedItems = formData.items.map((item: any) => {
             let newQty = Number(item.quantity) || 0;
@@ -592,7 +599,7 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
          setFormData((prev: any) => {
             let hasPriceUpdate = false;
             const isWop = prev.billType === 'Without Process' || String(prev.billType).toLowerCase().includes('without');
-            const rate = Number(prev.taxRate) || 18;
+            const rate = resolveTaxRate(prev.taxRate);
 
             const updatedItems = (prev.items || []).map((item: any) => {
                if (item.description && (!item.unitPrice || Number(item.unitPrice) === 0)) {
@@ -640,7 +647,7 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
 
          setFormData((prev: any) => {
             const isWop = prev.billType === 'Without Process' || String(prev.billType).toLowerCase().includes('without');
-            const rate = Number(prev.taxRate) || 18;
+            const rate = resolveTaxRate(prev.taxRate);
             const updatedItems = (prev.items || []).map((it: any) => {
                if (it.description) {
                   const pf = findPrice(prev.company_id, String(value), it.description, it.process);
@@ -805,7 +812,7 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
       const isWop = formData.billType === 'Without Process' || String(formData.billType).toLowerCase().includes('without');
       const qty = isWop ? 0 : (Number(item.quantity) || 0);
       const price = Number(item.unitPrice) || 0;
-      const rate = Number(formData.taxRate) || 18;
+      const rate = resolveTaxRate(formData.taxRate);
          
       item.amount = Number((qty * price).toFixed(2));
       item.tax = Number((item.amount * (rate / 100)).toFixed(2));
@@ -929,7 +936,7 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
             const wop = isWp ? 0 : (Number(rest.wopQty) || 0);
             const price = Number(rest.unitPrice) || 0;
             const amount = isWop ? 0 : Number((qty * price).toFixed(2));
-            const taxRate = Number(formData.taxRate) || 18;
+            const taxRate = resolveTaxRate(formData.taxRate);
             const tax = Number((amount * (taxRate / 100)).toFixed(2));
 
             return {
@@ -946,7 +953,7 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
          const calculatedSubTotal = isWop ? 0 : Number(cleanedItems.reduce((sum: number, it: any) => sum + it.amount, 0).toFixed(2));
          const discount = Number(formData.discount || 0);
          const taxableAmount = Math.max(0, calculatedSubTotal - discount);
-         const taxRate = Number(formData.taxRate) || 18;
+         const taxRate = resolveTaxRate(formData.taxRate);
          const calculatedTaxTotal = isWop ? 0 : Number(((taxableAmount * taxRate) / 100).toFixed(2));
          const otherCharges = Number(formData.otherCharges || 0);
          const calculatedGrandTotal = isWop ? 0 : Math.round(taxableAmount + calculatedTaxTotal + otherCharges);
