@@ -851,12 +851,15 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
       }
 
       const isWop = formData.billType === 'Without Process' || String(formData.billType).toLowerCase().includes('without');
+      const isBoth = formData.billType === 'Both' || String(formData.billType).toLowerCase() === 'both';
 
       // 3. Validate Line Items: Quantity and Price Amount
       for (let i = 0; i < formData.items.length; i++) {
          const item = formData.items[i];
          const itemDesc = item.description || item.item_name || `Row #${i + 1}`;
-         const qty = isWop ? (Number(item.wopQty) || Number(item.quantity) || 0) : (Number(item.quantity) || 0);
+         const wpQty = Number(item.quantity) || 0;
+         const wopQty = Number(item.wopQty) || 0;
+         const qty = isWop ? (wopQty || wpQty) : (isBoth ? (wpQty + wopQty) : wpQty);
 
          if (qty <= 0) {
             setModal({
@@ -868,7 +871,7 @@ const InvoiceForm: React.FC<InvoiceFormProps> = ({ initialData, mode }) => {
             return;
          }
 
-         if (!isWop) {
+         if (!isWop && (!isBoth || wpQty > 0)) {
             const price = Number(item.unitPrice || 0);
             if (price <= 0) {
                setModal({
